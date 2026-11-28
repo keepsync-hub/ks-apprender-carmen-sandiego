@@ -32,6 +32,8 @@ export class EstadoCaso {
   identificado = false;
   /** Pistas escuchadas, en orden, para la libreta. */
   readonly pistas: Pista[] = [];
+  /** Pistas de la ciudad actual (testigos y objetos encontrados en las casas). */
+  pistasAqui: Pista[] = [];
   readonly ciudadesVisitadas: IdCiudad[];
   private escuchados = new Set<number>();
 
@@ -65,8 +67,29 @@ export class EstadoCaso {
     if (!this.escuchados.has(indice)) {
       this.escuchados.add(indice);
       this.pistas.push(pista);
+      this.pistasAqui.push(pista);
     }
     return pista;
+  }
+
+  /**
+   * Pista extra encontrada dentro de una casa: una postal con el dibujo del lugar
+   * a donde fue el ladrón. Se anota en la libreta, pero no cuenta para viajar.
+   */
+  pistaExtra(): Pista | null {
+    if (this.enFinal) return null;
+    const destino = this.destinoCorrecto();
+    return {
+      texto: 'Encontraste una postal que dejó el ladrón. ¡Tiene un dibujo del lugar a donde viajó!',
+      aprendiz: '¡Una postal del ladrón!',
+      imagen: `bandera:${destino}`,
+    };
+  }
+
+  anotar(pista: Pista): void {
+    if (this.pistasAqui.some((p) => p.imagen === pista.imagen && p.texto === pista.texto)) return;
+    this.pistas.push(pista);
+    this.pistasAqui.push(pista);
   }
 
   yaHablo(indice: number): boolean {
@@ -103,6 +126,7 @@ export class EstadoCaso {
     }
     this.indiceParada++;
     this.escuchados.clear();
+    this.pistasAqui = [];
     this.ciudadesVisitadas.push(destino);
     return true;
   }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { esTactil } from '../core/entrada';
 import type { Dificultad } from '../core/guardado';
 import { sonar } from '../core/sonido';
 import { CIUDADES } from '../data/ciudades';
@@ -6,24 +7,29 @@ import { OPERATIVOS } from '../data/operativos';
 import type { Caso, IdCiudad } from '../data/tipos';
 import { largoSegunNivel } from '../gadgets/labial';
 import { crearComputadora } from '../npc/computadora';
-import { crearPersonaje, type Personaje } from '../npc/personaje';
+import { crearMarca, crearPersonaje, type Personaje } from '../npc/personaje';
 import { mostrarLibreta, mostrarResultado } from '../ui/caso-ui';
 import { mostrarCrimeNet } from '../ui/crimenet';
 import { mostrarHackeo } from '../ui/hackeo';
-import { mostrarMapa } from '../ui/mapa';
+import { mostrarVuelo } from '../ui/mapa';
 import { mostrarPalabra, type OpcionesPalabra } from '../ui/palabra-ui';
-import { avisoPlayer, dialogo, elemento, type Linea } from '../ui/pantallas';
+import { avisoPlayer, dialogo, elemento, limpiar, type Linea } from '../ui/pantallas';
+import { mostrarVuelos } from '../ui/vuelos';
+import type { Auto } from '../world/auto';
 import { crearCiudad, semillaDe, type Ciudad } from '../world/ciudad';
+import { NOMBRES_INTERIOR } from '../world/interior';
 import { EstadoCaso, rango } from './caso';
-import { lugaresTestigos, rutaDeHuida } from './lugares';
+import { lugaresTestigos, lugaresVecinos, PUERTA_PISTA_EXTRA, rutaDeHuida, type LugarTestigo } from './lugares';
 import { elegirPalabra, type Vocabulario } from './palabras';
 
-// Orquesta un caso completo: carga cada ciudad, ubica testigos y ladrón en las
-// azoteas, detecta cuando Carmen se acerca y encadena mapa, Crime Net y final.
+// Orquesta un caso completo: carga cada ciudad, ubica testigos en la calle, dentro
+// de las casas y en las azoteas, maneja las puertas, los autos y el aeropuerto, y
+// encadena Crime Net, vuelos (también a países equivocados) y la persecución final.
 
 /** Lo que la partida necesita del resto del juego. */
 export interface Mundo {
   escena: THREE.Scene;
+  camara: THREE.PerspectiveCamera;
   /** Pies de Carmen (se lee cada cuadro). */
   posicionCarmen: THREE.Vector3;
   /** Reemplaza la ciudad visible (colisiones, anclajes y cielo) y lleva a Carmen al inicio. */
@@ -38,9 +44,26 @@ export interface Mundo {
   /** Guarda la respuesta a «aprende una palabra». */
   alResponderPalabra(id: string, alPrimerIntento: boolean): void;
   alSalir(): void;
+  /** Lleva a Carmen a otro punto (al cruzar una puerta); `adentro` acerca la cámara. */
+  teletransportar(destino: THREE.Vector3, adentro: boolean, mirarHacia?: THREE.Vector3): void;
+  /** El auto que maneja Carmen, o null. */
+  auto(): Auto | null;
+  subirAuto(auto: Auto): void;
+  bajarAuto(): void;
+  /** true durante el cuadro en que se apretó «Usar» (E, Enter o el botón). */
+  pidioUsar(): boolean;
+  /** Muestra qué hará «Usar» (o nada). */
+  mostrarAccion(accion: { texto: string; icono: string } | null): void;
+  /** Oculta a Carmen mientras va dentro del avión. */
+  ocultarCarmen(oculta: boolean): void;
 }
 
 const DISTANCIA_HABLAR = 2.6;
+const DISTANCIA_PUERTA = 2.4;
+const DISTANCIA_AUTO = 3.8;
+const DISTANCIA_AVION = 3.5;
+const DISTANCIA_OBJETO = 2.8;
+const DURACION_DESPEGUE = 3.4;
 const DISTANCIA_HUIDA = 7;
 const DISTANCIA_ATRAPAR = 2.8;
 const DURACION_SALTO_LADRON = 1.1;
@@ -49,7 +72,19 @@ const PROFUNDIDAD_TUNEL = 4.5;
 
 interface TestigoEnMundo {
   personaje: Personaje;
-  indice: number;
+  /** Índice del testigo en la parada; null para la gente de una ciudad equivocada. */
+  indice: number | null;
+  /** Puerta de la casa donde espera, si está adentro. */
+  puerta?: number;
+  /** «!» sobre la puerta de su casa, para encontrarlo desde la calle. */
+  marcaPuerta?: ReturnType<typeof crearMarca>;
+  escuchado: boolean;
+}
+
+interface Accion {
+  texto: string;
+  icono: string;
+  hacer: () => void;
 }
 
 export interface Partida {
@@ -63,7 +98,18 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
   const estado = new EstadoCaso(caso, mundo.nivel());
   const segun = (linea: Omit<Linea, 'aprendiz'> & { aprendiz: string }) => linea;
   let ciudad: Ciudad | null = null;
+  /** La ciudad donde está Carmen (puede ser un destino equivocado). */
+  let ciudadVisible: IdCiudad = estado.ciudadActual;
   let testigos: TestigoEnMundo[] = [];
+  /** Destinos del tablero de esta parada (fijos hasta llegar al correcto). */
+  let opcionesParada: IdCiudad[] | null = null;
+  /** Destinos equivocados ya visitados en esta parada. */
+  let descartados: IdCiudad[] = [];
+  /** Puerta de la casa donde está Carmen, o null si está en la calle. */
+  let interiorActual: number | null = null;
+  /** Puertas cuyo objeto ya se examinó. */
+  const examinados = new Set<number>();
+  let despegue: { t: number; destino: IdCiudad } | null = null;
   let enPantalla = false;
   /** Computadoras que se dejaron a medio hackear: no se reabren hasta que Carmen se aleje. */
   const enfriando = new Set<number>();
@@ -98,7 +144,10 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
   }
 
   function quitarPersonajes(): void {
-    for (const t of testigos) mundo.escena.remove(t.personaje.modelo);
+    for (const t of testigos) {
+      mundo.escena.remove(t.personaje.modelo);
+      if (t.marcaPuerta) mundo.escena.remove(t.marcaPuerta.grupo);
+    }
     testigos = [];
     if (ladron) mundo.escena.remove(ladron.modelo);
     ladron = null;
@@ -108,30 +157,64 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
     modelo.rotation.y = Math.atan2(punto.x - modelo.position.x, punto.z - modelo.position.z);
   }
 
-  function cargarCiudad(id: IdCiudad): void {
+  /** Carga una ciudad. `equivocada` es un destino al que el ladrón no fue. */
+  function cargarCiudad(id: IdCiudad, equivocada = false): void {
     quitarPersonajes();
     ciudad?.liberar();
+    ciudadVisible = id;
+    interiorActual = null;
+    examinados.clear();
+    enfriando.clear();
     const datos = CIUDADES[id];
     ciudad = crearCiudad(datos.tema, semillaDe(id));
     mundo.cambiarCiudad(ciudad, datos.tema.cielo);
 
+    if (equivocada) {
+      // Nadie vio al ladrón: se puede volver al avión de inmediato.
+      ciudad.aeropuerto.luz.visible = true;
+      ponerTestigos(lugaresVecinos(ciudad), (i) => ({ indice: null, color: [0x4d9de0, 0xe85d75][i % 2], computadora: false }));
+      return;
+    }
     if (estado.enFinal) {
       prepararLadron(ciudad);
       return;
     }
     const actuales = estado.testigosActuales();
-    enfriando.clear();
-    const lugares = lugaresTestigos(ciudad, actuales.length);
-    testigos = actuales.map((t, indice) => {
-      const personaje =
-        t.tipo === 'computadora'
-          ? crearComputadora()
-          : // Testigos con los colores del «noob» clásico de Roblox: amarillo y verde.
-            crearPersonaje({ ropa: t.color, piel: 0xf5cd30, brazos: 0xf5cd30, piernas: 0xa4bd47, accesorio: 'gorra' });
-      personaje.modelo.position.copy(lugares[indice]);
-      mirarHacia(personaje.modelo, ciudad!.inicio);
+    ponerTestigos(lugaresTestigos(ciudad, actuales.length), (i) => ({
+      indice: i,
+      color: actuales[i].color,
+      computadora: actuales[i].tipo === 'computadora',
+    }));
+  }
+
+  function ponerTestigos(
+    lugares: LugarTestigo[],
+    datosDe: (i: number) => { indice: number | null; color: number; computadora: boolean },
+  ): void {
+    const c = ciudad!;
+    testigos = lugares.map((lugar, i) => {
+      const { indice, color, computadora } = datosDe(i);
+      const personaje = computadora
+        ? crearComputadora()
+        : // Testigos con los colores del «noob» clásico de Roblox: amarillo y verde.
+          crearPersonaje({ ropa: color, piel: 0xf5cd30, brazos: 0xf5cd30, piernas: 0xa4bd47, accesorio: 'gorra' });
+      personaje.modelo.position.copy(lugar.posicion);
+      if (lugar.puerta !== undefined) {
+        // Adentro mira hacia la puerta de la sala.
+        mirarHacia(personaje.modelo, c.puertas[lugar.puerta].interior.entrada);
+      } else {
+        mirarHacia(personaje.modelo, c.inicio);
+      }
       mundo.escena.add(personaje.modelo);
-      return { personaje, indice };
+      const t: TestigoEnMundo = { personaje, indice, puerta: lugar.puerta, escuchado: false };
+      if (lugar.puerta !== undefined) {
+        const marca = crearMarca(5.2);
+        marca.grupo.position.x = c.puertas[lugar.puerta].afuera.x;
+        marca.grupo.position.z = c.puertas[lugar.puerta].afuera.z;
+        mundo.escena.add(marca.grupo);
+        t.marcaPuerta = marca;
+      }
+      return t;
     });
   }
 
@@ -158,6 +241,10 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
 
   function hablarConTestigo(t: TestigoEnMundo): void {
     abrirPantalla();
+    if (t.indice === null) {
+      hablarConVecino(t);
+      return;
+    }
     const datos = estado.testigosActuales()[t.indice];
     if (datos.tipo !== 'computadora') {
       // Como en Aprender Jugando 3D: para recibir la pista, primero se aprende una palabra.
@@ -181,7 +268,7 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
       msPorPaso: aprendiz ? 750 : 550,
       alLograrlo: () => mostrarPista(t),
       alSalir: () => {
-        enfriando.add(t.indice);
+        enfriando.add(t.indice!);
         cerrarPantalla();
         avisoPlayer(aprendiz ? 'Vuelve cuando quieras.' : 'Puedes volver a hackearla cuando quieras.', 3);
       },
@@ -206,10 +293,44 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
     });
   }
 
-  function mostrarPista(t: TestigoEnMundo): void {
-    const datos = estado.testigosActuales()[t.indice];
-    const pista = estado.hablarCon(t.indice);
+  /** Gente de un destino equivocado: nadie vio al ladrón. */
+  function hablarConVecino(t: TestigoEnMundo): void {
+    const primero = !testigos.some((x) => x.escuchado);
+    marcarEscuchado(t);
+    dialogo(
+      [
+        segun({
+          quien: 'testigo',
+          nombre: 'Vecino',
+          texto: `¿Alguien con ${caso.tesoro}? No, por aquí no pasó nadie así.`,
+          aprendiz: 'No vi a nadie así.',
+        }),
+        ...(primero
+          ? [
+              segun({
+                quien: 'player',
+                texto: 'Parece que el ladrón no vino aquí. ¡Volvamos al avión y elijamos otro destino!',
+                aprendiz: '¡No vino aquí! Vamos al avión.',
+              }),
+            ]
+          : []),
+      ],
+      cerrarPantalla,
+      'Ok',
+    );
+  }
+
+  function marcarEscuchado(t: TestigoEnMundo): void {
+    t.escuchado = true;
     t.personaje.marcar(false);
+    t.marcaPuerta?.mostrar(false);
+  }
+
+  function mostrarPista(t: TestigoEnMundo): void {
+    const indice = t.indice!;
+    const datos = estado.testigosActuales()[indice];
+    const pista = estado.hablarCon(indice);
+    marcarEscuchado(t);
     const quien = datos.tipo === 'computadora' ? 'computadora' : 'testigo';
     dialogo(
       [{ quien, nombre: datos.nombre, texto: pista.texto, aprendiz: pista.aprendiz, imagen: pista.imagen }],
@@ -217,7 +338,7 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
         cerrarPantalla();
         if (estado.pistasCompletas) prepararViaje();
         else {
-          const faltan = testigos.filter((x) => !estado.yaHablo(x.indice)).length;
+          const faltan = testigos.filter((x) => !x.escuchado).length;
           avisoPlayer(
             mundo.nivel() === 'aprendiz'
               ? `¡Bien! Faltan ${faltan}.`
@@ -230,73 +351,255 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
     );
   }
 
+  /** Con todas las pistas, Player manda a Carmen al aeropuerto. */
   function prepararViaje(): void {
     abrirPantalla();
-    const identificar = estado.debeIdentificarAntesDeViajar;
+    if (ciudad) ciudad.aeropuerto.luz.visible = true;
     dialogo(
       [
         segun({
           quien: 'player',
-          texto: '¡Ya tenemos todas las pistas de esta ciudad! Zack nos espera en el avión.',
-          aprendiz: '¡Listo! Vamos al avión.',
+          texto: '¡Ya tenemos todas las pistas de esta ciudad! Zack nos espera en el aeropuerto: sigue la luz amarilla.',
+          aprendiz: '¡Listo! Ve al avión. Sigue la luz amarilla.',
         }),
-        ...(identificar
-          ? [
-              segun({
-                quien: 'player',
-                texto: 'Antes de viajar, usemos la Crime Net para saber quién es el ladrón.',
-                aprendiz: 'Primero: ¿quién es el ladrón?',
-              }),
-            ]
-          : []),
+        segun({
+          quien: 'zack',
+          texto: 'El aeropuerto está al final de la calle del medio. ¡Toma un auto para llegar más rápido!',
+          aprendiz: '¡Toma un auto!',
+        }),
       ],
-      () => (identificar ? mostrarCrimeNet(estado, abrirMapa) : abrirMapa()),
+      cerrarPantalla,
     );
   }
 
-  function abrirMapa(): void {
-    const origen = estado.ciudadActual;
-    const pistasDestino = estado.pistas
-      .slice(-estado.testigosActuales().length)
-      .filter((p) => !p.rasgo)
-      .map((p) => p.imagen);
-    mostrarMapa({
-      origen,
-      opciones: estado.opcionesDestino(),
-      aprendiz: mundo.nivel() === 'aprendiz',
-      pistas: pistasDestino,
-      ayuda:
+  /** Al pie de la escalera del avión. */
+  function subirAlAvion(): void {
+    if (estado.enFinal) {
+      avisoPlayer(mundo.nivel() === 'aprendiz' ? '¡El ladrón está aquí! ¡Atrápalo!' : '¡El ladrón está en esta ciudad! Atrápalo antes de irte.', 4);
+      return;
+    }
+    const enParada = ciudadVisible === estado.ciudadActual;
+    if (enParada && !estado.pistasCompletas) {
+      const faltan = testigos.filter((x) => !x.escuchado).length;
+      avisoPlayer(
         mundo.nivel() === 'aprendiz'
-          ? '¡Uy! Mira la bandera otra vez.'
-          : 'Hmm, ese lugar no calza con las pistas. Mira la bandera y los dibujos.',
-      alElegir: (destino) => estado.elegirDestino(destino),
-      alLlegar: (destino) => {
-        cargarCiudad(destino);
-        cerrarPantalla();
-        const nombre = CIUDADES[destino].nombre;
-        if (estado.enFinal) {
-          abrirPantalla();
-          const op = OPERATIVOS[caso.ladron];
-          dialogo(
-            [
-              segun({
-                quien: 'player',
-                texto: `¡${op.nombre} está en las azoteas de ${nombre}! Acércate para atraparlo.`,
-                aprendiz: '¡Ahí está! ¡Atrápalo!',
-              }),
-            ],
-            cerrarPantalla,
-          );
-        } else {
-          avisoPlayer(
-            mundo.nivel() === 'aprendiz'
-              ? `¡Llegamos a ${nombre}!`
-              : `¡Llegamos a ${nombre}! Busca el «!» amarillo.`,
-            4,
-          );
-        }
+          ? `¡Espera! Faltan ${faltan} pistas.`
+          : `¡Todavía no! Te ${faltan === 1 ? 'falta 1 pista' : `faltan ${faltan} pistas`}: busca el «!» en la calle, las casas y las azoteas.`,
+        5,
+      );
+      return;
+    }
+    abrirPantalla();
+    if (estado.debeIdentificarAntesDeViajar) {
+      dialogo(
+        [
+          segun({
+            quien: 'player',
+            texto: 'Antes de despegar, usemos la Crime Net para saber quién es el ladrón.',
+            aprendiz: 'Primero: ¿quién es el ladrón?',
+          }),
+        ],
+        () => mostrarCrimeNet(estado, abrirVuelos),
+      );
+    } else {
+      abrirVuelos();
+    }
+  }
+
+  function abrirVuelos(): void {
+    opcionesParada ??= estado.opcionesDestino();
+    mostrarVuelos({
+      aqui: ciudadVisible,
+      destinos: opcionesParada.filter((d) => d !== ciudadVisible),
+      descartados,
+      aprendiz: mundo.nivel() === 'aprendiz',
+      pistas: estado.pistasAqui.filter((p) => !p.rasgo).map((p) => p.imagen),
+      alElegir: (destino) => {
+        limpiar();
+        despegar(destino);
       },
+      alCancelar: cerrarPantalla,
     });
+  }
+
+  /** Carmen sube al avión y la cámara lo ve despegar; luego el mapa del vuelo. */
+  function despegar(destino: IdCiudad): void {
+    mundo.mostrarAccion(null);
+    mundo.ocultarCarmen(true);
+    if (ciudad) ciudad.aeropuerto.luz.visible = false;
+    despegue = { t: 0, destino };
+    sonar('despegue');
+  }
+
+  function animarDespegue(dt: number): void {
+    if (!despegue || !ciudad) return;
+    despegue.t += dt;
+    const t = despegue.t;
+    const avion = ciudad.aeropuerto.avion;
+    // Carrera por la pista acelerando y luego sube inclinando la nariz.
+    const avance = 4 * t * t;
+    const subida = Math.max(0, t - 1.6);
+    avion.position.x = -14 + avance;
+    avion.position.y = subida * subida * 5;
+    avion.rotation.z = Math.min(0.3, subida * 0.4);
+    // La cámara mira desde el campo abierto al otro lado de la pista.
+    const a = ciudad.aeropuerto.abordar;
+    mundo.camara.position.set(a.x + 6, 4, a.z + 24);
+    mundo.camara.lookAt(avion.position.x + 4, avion.position.y + 3, avion.position.z);
+    if (t >= DURACION_DESPEGUE) {
+      const { destino } = despegue;
+      despegue = null;
+      mostrarVuelo(ciudadVisible, destino, () => aterrizar(destino));
+    }
+  }
+
+  function aterrizar(destino: IdCiudad): void {
+    mundo.ocultarCarmen(false);
+    const nombre = CIUDADES[destino].nombre;
+    const aprendiz = mundo.nivel() === 'aprendiz';
+    if (!estado.elegirDestino(destino)) {
+      // El ladrón no vino aquí: se descubre preguntando a la gente.
+      descartados.push(destino);
+      cargarCiudad(destino, true);
+      dialogo(
+        [
+          segun({
+            quien: 'player',
+            texto: `¡Llegamos a ${nombre}! Pregúntale a la gente si vio al ladrón.`,
+            aprendiz: `¡Llegamos a ${nombre}! Pregunta a la gente.`,
+          }),
+        ],
+        cerrarPantalla,
+      );
+      return;
+    }
+    opcionesParada = null;
+    descartados = [];
+    cargarCiudad(destino);
+    if (estado.enFinal) {
+      const op = OPERATIVOS[caso.ladron];
+      dialogo(
+        [
+          segun({
+            quien: 'player',
+            texto: `¡${op.nombre} está en las azoteas de ${nombre}! Acércate para atraparlo.`,
+            aprendiz: '¡Ahí está! ¡Atrápalo!',
+          }),
+        ],
+        cerrarPantalla,
+      );
+    } else {
+      cerrarPantalla();
+      avisoPlayer(aprendiz ? `¡Llegamos a ${nombre}!` : `¡Llegamos a ${nombre}! Busca el «!» amarillo.`, 4);
+    }
+  }
+
+  // --- Puertas, autos y avión: lo que hace «Usar» según lo que está cerca.
+
+  function entrar(i: number): void {
+    const puerta = ciudad!.puertas[i];
+    sonar('puerta');
+    interiorActual = i;
+    const adentro = puerta.interior.entrada;
+    mundo.teletransportar(adentro, true, adentro.clone().setZ(adentro.z - 6));
+    const { conArticulo } = NOMBRES_INTERIOR[puerta.interior.tipo];
+    const hayTestigo = testigos.some((t) => t.puerta === i && !t.escuchado);
+    if (hayTestigo) avisoPlayer(mundo.nivel() === 'aprendiz' ? '¡Alguien te espera!' : `¡Alguien en ${conArticulo} vio algo!`, 3);
+    else if (!examinados.has(i)) avisoPlayer(mundo.nivel() === 'aprendiz' ? '¡Busca la lupa!' : '¿Ves la lupa dorada? Acércate para examinar.', 3);
+  }
+
+  function salir(): void {
+    if (interiorActual === null) return;
+    const puerta = ciudad!.puertas[interiorActual];
+    sonar('puerta');
+    interiorActual = null;
+    mundo.teletransportar(puerta.afuera, false, puerta.haciaCalle);
+  }
+
+  function examinar(i: number): void {
+    const c = ciudad!;
+    examinados.add(i);
+    c.puertas[i].interior.objeto.visible = false;
+    sonar('aviso');
+    abrirPantalla();
+    const enParada = ciudadVisible === estado.ciudadActual;
+    const extra = i === PUERTA_PISTA_EXTRA && enParada ? estado.pistaExtra() : null;
+    if (extra) {
+      estado.anotar(extra);
+      dialogo(
+        [{ quien: 'carmen', texto: extra.texto, aprendiz: extra.aprendiz, imagen: extra.imagen }],
+        cerrarPantalla,
+        '¡Anotado!',
+      );
+      return;
+    }
+    if (estado.enFinal && enParada) {
+      const op = OPERATIVOS[caso.ladron];
+      dialogo(
+        [
+          segun({
+            quien: 'carmen',
+            texto: `¡Huellas! ${op.nombre} estuvo aquí y subió a las azoteas.`,
+            aprendiz: '¡Huellas del ladrón!',
+          }),
+        ],
+        cerrarPantalla,
+      );
+      return;
+    }
+    // Un folleto con un dato curioso de la ciudad.
+    const datos = CIUDADES[ciudadVisible];
+    dialogo(
+      [
+        {
+          quien: 'carmen',
+          texto: `Un folleto dice: «${datos.datoCurioso}»`,
+          aprendiz: `Un folleto de ${datos.nombre}.`,
+          imagen: datos.icono,
+        },
+      ],
+      cerrarPantalla,
+      '¡Qué interesante!',
+    );
+  }
+
+  function accionCercana(): Accion | null {
+    const c = ciudad;
+    if (!c) return null;
+    const carmen = mundo.posicionCarmen;
+    const cerca = (p: THREE.Vector3, d: number) => Math.hypot(p.x - carmen.x, p.z - carmen.z) < d && Math.abs(p.y - carmen.y) < 3;
+
+    const auto = mundo.auto();
+    if (auto) return { texto: 'Bajar del auto', icono: '🚪', hacer: () => mundo.bajarAuto() };
+
+    if (interiorActual !== null) {
+      const interior = c.puertas[interiorActual].interior;
+      if (!examinados.has(interiorActual) && cerca(interior.lugarObjeto, DISTANCIA_OBJETO)) {
+        const i = interiorActual;
+        return { texto: 'Examinar', icono: '🔍', hacer: () => examinar(i) };
+      }
+      if (cerca(interior.salida, DISTANCIA_PUERTA)) return { texto: 'Salir a la calle', icono: '🚪', hacer: salir };
+      return null;
+    }
+
+    for (const [i, p] of c.puertas.entries()) {
+      if (!cerca(p.afuera, DISTANCIA_PUERTA)) continue;
+      const { nombre, icono } = NOMBRES_INTERIOR[p.interior.tipo];
+      return { texto: `Entrar: ${nombre}`, icono, hacer: () => entrar(i) };
+    }
+    for (const a of c.autos) {
+      if (!cerca(a.modelo.position, DISTANCIA_AUTO)) continue;
+      return {
+        texto: 'Manejar',
+        icono: '🚗',
+        hacer: () => {
+          sonar('motor');
+          mundo.subirAuto(a);
+        },
+      };
+    }
+    if (cerca(c.aeropuerto.abordar, DISTANCIA_AVION)) return { texto: 'Subir al avión', icono: '✈️', hacer: subirAlAvion };
+    return null;
   }
 
   function atrapar(): void {
@@ -428,6 +731,9 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
   function terminar(): void {
     if (terminada) return;
     terminada = true;
+    despegue = null;
+    mundo.mostrarAccion(null);
+    mundo.ocultarCarmen(false);
     quitarPersonajes();
     botonLibreta.remove();
   }
@@ -445,8 +751,15 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
       }),
       segun({
         quien: 'player',
-        texto: 'Busca el «!» amarillo: testigos que vieron algo y computadoras de V.I.L.E. para hackear.',
+        texto: 'Busca el «!» amarillo: hay testigos en la calle, dentro de las casas y en las azoteas.',
         aprendiz: 'Busca el «!» amarillo.',
+      }),
+      segun({
+        quien: 'ivy',
+        texto: esTactil()
+          ? 'Toca el botón de abajo para entrar a las casas o subirte a un auto. ¡En las casas hay lupas con pistas extra!'
+          : 'Con la tecla E entras a las casas y te subes a los autos. ¡En las casas hay lupas con pistas extra!',
+        aprendiz: esTactil() ? 'Toca el botón para entrar o manejar.' : 'Aprieta E para entrar o manejar.',
       }),
       segun({ quien: 'carmen', texto: '¡Vamos a devolverlo a su dueño!', aprendiz: '¡A devolverlo!' }),
     ],
@@ -456,28 +769,43 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
   return {
     actualizar(dt, tiempo) {
       if (terminada) return;
-      for (const t of testigos) t.personaje.animar(tiempo);
+      for (const t of testigos) {
+        t.personaje.animar(tiempo);
+        t.marcaPuerta?.animar(tiempo);
+      }
+      if (despegue) {
+        animarDespegue(dt);
+        return;
+      }
       if (enPantalla) return;
       const carmen = mundo.posicionCarmen;
+      const enAuto = mundo.auto() !== null;
       for (const t of testigos) {
-        if (estado.yaHablo(t.indice)) continue;
+        if (t.escuchado || enAuto) continue;
         const p = t.personaje.modelo.position;
         const cerca = Math.hypot(p.x - carmen.x, p.z - carmen.z) < DISTANCIA_HABLAR && Math.abs(p.y - carmen.y) < 2.5;
-        if (enfriando.has(t.indice)) {
+        if (t.indice !== null && enfriando.has(t.indice)) {
           if (Math.hypot(p.x - carmen.x, p.z - carmen.z) > DISTANCIA_HABLAR + 1.5) enfriando.delete(t.indice);
           continue;
         }
         if (cerca) {
+          mundo.mostrarAccion(null);
           hablarConTestigo(t);
           return;
         }
+      }
+      const accion = accionCercana();
+      mundo.mostrarAccion(accion);
+      if (accion && mundo.pidioUsar()) {
+        accion.hacer();
+        return;
       }
       actualizarLadron(dt, tiempo);
     },
     terminar,
     puntosDeInteres() {
       if (ladron) return [ladron.modelo.position];
-      return testigos.filter((t) => !estado.yaHablo(t.indice)).map((t) => t.personaje.modelo.position);
+      return testigos.filter((t) => !t.escuchado).map((t) => t.personaje.modelo.position);
     },
   };
 }
