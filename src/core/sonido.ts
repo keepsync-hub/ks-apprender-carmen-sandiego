@@ -9,6 +9,9 @@ export type Efecto =
   | 'aviso'
   | 'fanfarria'
   | 'error'
+  | 'puerta'
+  | 'motor'
+  | 'despegue'
   | 'nota0'
   | 'nota1'
   | 'nota2'
@@ -26,6 +29,15 @@ interface Nota {
 
 const EFECTOS: Record<Efecto, Nota[]> = {
   clic: [{ frecuencia: 880, inicio: 0, duracion: 0.05 }],
+  puerta: [
+    { frecuencia: 523, inicio: 0, duracion: 0.08, onda: 'triangle' },
+    { frecuencia: 784, inicio: 0.08, duracion: 0.12, onda: 'triangle' },
+  ],
+  motor: [
+    { frecuencia: 70, hasta: 160, inicio: 0, duracion: 0.35, onda: 'sawtooth', volumen: 0.08 },
+    { frecuencia: 160, hasta: 110, inicio: 0.35, duracion: 0.3, onda: 'sawtooth', volumen: 0.06 },
+  ],
+  despegue: [{ frecuencia: 110, hasta: 520, inicio: 0, duracion: 2.4, onda: 'sawtooth', volumen: 0.07 }],
   letra: [{ frecuencia: 1320, inicio: 0, duracion: 0.02, volumen: 0.04 }],
   salto: [{ frecuencia: 330, hasta: 660, inicio: 0, duracion: 0.12, onda: 'triangle' }],
   gancho: [

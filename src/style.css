@@ -1017,3 +1017,102 @@ body.bloqueado .aviso-player {
 .ficha-palabra strong {
   font-size: 22px;
 }
+
+/* ---------- Calles, casas, autos y aeropuerto ---------- */
+
+/* Cartel abajo al centro: qué hace la tecla E ahora (entrar, manejar, volar…). */
+.cartel-usar {
+  position: fixed;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border: 3px solid var(--contorno);
+  border-radius: var(--radio);
+  background: var(--panel);
+  color: var(--blanco);
+  font-family: var(--fuente-titulo);
+  font-size: clamp(18px, 3.6vw, 24px);
+  font-weight: 700;
+  cursor: pointer;
+  animation: aparecer-usar 0.2s ease-out;
+}
+
+.cartel-usar[hidden] {
+  display: none;
+}
+
+.cartel-usar kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  border: 3px solid var(--contorno);
+  border-radius: 10px;
+  background: var(--dorado);
+  color: var(--contorno);
+  font-family: inherit;
+  box-shadow: 0 4px 0 var(--contorno);
+}
+
+@keyframes aparecer-usar {
+  from { transform: translate(-50%, 12px); opacity: 0; }
+}
+
+body:not(.jugando) .cartel-usar,
+body.bloqueado .cartel-usar,
+body.pausado .cartel-usar {
+  display: none;
+}
+
+/* Botón táctil «Usar»: verde y grande, con el ícono de lo que hace. */
+.boton-usar {
+  min-width: 110px;
+  min-height: 90px;
+  white-space: pre-line;
+  line-height: 1.15;
+  font-size: 18px;
+  touch-action: none;
+  pointer-events: auto;
+  background: linear-gradient(var(--verde-claro), var(--verde));
+}
+
+.boton-usar[hidden] {
+  display: none;
+}
+
+/* Manejando no se salta ni se usa el gancho. */
+.controles-tactiles.manejando .boton-salto,
+.controles-tactiles.manejando .boton-gancho {
+  display: none;
+}
+
+/* Tablero de salidas del aeropuerto. */
+.cartel-salidas {
+  margin: 0 auto 4px;
+  width: fit-content;
+  padding: 6px 18px;
+  border: 3px solid var(--contorno);
+  border-radius: 10px;
+  background: #11131a;
+  color: var(--dorado);
+  font-family: var(--fuente-titulo);
+  font-size: clamp(22px, 5vw, 30px);
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+
+.tarjeta-vuelo-numero {
+  padding: 2px 10px;
+  border-radius: 8px;
+  background: #11131a;
+  color: var(--dorado);
+  font-size: 14px;
+}
+
+.tarjeta-vuelo.equivocada {
+  animation: none;
+}

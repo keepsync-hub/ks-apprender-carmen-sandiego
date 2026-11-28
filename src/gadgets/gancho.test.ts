@@ -25,6 +25,10 @@ describe('hayLineaDeVista', () => {
   it('no cuenta el poste propio del anclaje como obstáculo', () => {
     expect(hayLineaDeVista(v(0, 12, 0), anclaje, [poste])).toBe(true);
   });
+  it('desde la calle, el edificio del propio anclaje no tapa la vista', () => {
+    const edificio = caja(v(-3, 0, -13), v(3, 10, -7));
+    expect(hayLineaDeVista(v(0, 2.4, -3), anclaje, [poste, edificio])).toBe(true);
+  });
   it('un muro en medio tapa la vista', () => {
     const muro = caja(v(-3, 0, -6), v(3, 20, -5));
     expect(hayLineaDeVista(v(0, 12, 0), anclaje, [poste, muro])).toBe(false);

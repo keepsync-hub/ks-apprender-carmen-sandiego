@@ -4,7 +4,9 @@ import { CASOS } from '../data/casos';
 import { CIUDADES } from '../data/ciudades';
 import type { IdCiudad } from '../data/tipos';
 import { ALCANCE, hayLineaDeVista } from '../gadgets/gancho';
+import { CUERPO_AUTO } from '../world/auto';
 import { crearCiudad, semillaDe, type Ciudad } from '../world/ciudad';
+import { hayChoque } from '../world/fisica';
 import { lugaresTestigos, rutaDeHuida, sobreAzotea } from './lugares';
 
 /** Azoteas a las que se puede llegar encadenando ganchos desde el inicio. */
@@ -35,9 +37,32 @@ describe.each([...ciudadesDeCasos])('%s', (id) => {
   const ciudad = crearCiudad(CIUDADES[id].tema, semillaDe(id));
   const llegables = alcanzables(ciudad);
 
-  it('los testigos están en azoteas alcanzables con el gancho', () => {
-    for (const lugar of lugaresTestigos(ciudad, 3)) {
-      expect(llegables.has(indiceDe(ciudad, lugar))).toBe(true);
+  it('hay un testigo en la calle, otro dentro de una casa y otro en una azotea alcanzable', () => {
+    const [calle, casa, azotea] = lugaresTestigos(ciudad, 3);
+    expect(calle.posicion.y).toBe(0);
+    expect(calle.puerta).toBeUndefined();
+    expect(hayChoque(calle.posicion, ciudad.solidos)).toBe(false);
+    expect(casa.puerta).toBeDefined();
+    const interior = ciudad.puertas[casa.puerta!].interior;
+    expect(interior.contiene(casa.posicion)).toBe(true);
+    expect(hayChoque(casa.posicion, ciudad.solidos)).toBe(false);
+    expect(llegables.has(indiceDe(ciudad, azotea.posicion))).toBe(true);
+  });
+
+  it('el inicio, las puertas y el avión están en lugares libres', () => {
+    expect(hayChoque(ciudad.inicio, ciudad.solidos)).toBe(false);
+    expect(hayChoque(ciudad.aeropuerto.abordar, ciudad.solidos)).toBe(false);
+    expect(ciudad.puertas.length).toBeGreaterThanOrEqual(4);
+    for (const p of ciudad.puertas) {
+      expect(hayChoque(p.afuera, ciudad.solidos)).toBe(false);
+      expect(hayChoque(p.interior.entrada, ciudad.solidos)).toBe(false);
+    }
+  });
+
+  it('los autos no están encima de nada', () => {
+    for (const auto of ciudad.autos) {
+      const otros = ciudad.solidos.filter((c) => c !== auto.caja && c.max.y > 0.01);
+      expect(hayChoque(auto.modelo.position, otros, CUERPO_AUTO)).toBe(false);
     }
   });
 

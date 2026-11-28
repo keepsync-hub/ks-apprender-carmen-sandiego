@@ -147,4 +147,17 @@ describe('datos de los casos', () => {
       }
     }
   });
+
+  it('la postal de una casa muestra el destino correcto y se anota una sola vez', () => {
+    const e = new EstadoCaso(CASO_GATO_DE_LA_SUERTE, 'detective', fijo);
+    const postal = e.pistaExtra()!;
+    expect(postal.imagen).toBe(`bandera:${e.destinoCorrecto()}`);
+    e.anotar(postal);
+    e.anotar(postal);
+    expect(e.pistas).toHaveLength(1);
+    expect(e.pistasCompletas).toBe(false);
+    e.testigosActuales().forEach((_, i) => e.hablarCon(i));
+    e.elegirDestino(e.destinoCorrecto());
+    expect(e.pistasAqui).toHaveLength(0);
+  });
 });

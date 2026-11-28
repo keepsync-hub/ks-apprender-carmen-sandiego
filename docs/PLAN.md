@@ -137,8 +137,11 @@ docs/              PLAN.md, INVESTIGACION.md
    - Pendiente: reloj suave del nivel Detective (hoy las estrellas dependen solo de los destinos equivocados).
 6. **Labial hacker**: minijuego de secuencia de colores y formas en computadoras de V.I.L.E. (una pista por ciudad). ✅
 7. **Prólogo en la Isla de V.I.L.E.** (el Caso 1 ya quedó hecho en el hito 5).
-8. **Pulido**: audio, guardado, Álbum de Ciudades, aviso de fan.
-9. **v2 / v3**.
+8. **Ciudad abierta** ✅: calles caminables con autos para manejar, casas y locales con
+   interiores (testigos adentro y lupas con pistas extra), aeropuerto con avión y tablero
+   de salidas; se puede volar a destinos equivocados y volver.
+9. **Pulido**: audio, guardado, Álbum de Ciudades, aviso de fan.
+10. **v2 / v3**.
 
 ## 9. Verificación
 

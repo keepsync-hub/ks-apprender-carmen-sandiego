@@ -61,7 +61,7 @@ escena.add(carmen.modelo);
 const entrada = crearEntrada(lienzo);
 const gancho = crearGancho(escena, anclajes, solidos);
 const controlador = crearControlador(carmen, camara, entrada, gancho, solidos, ciudad.inicio);
-controlador.alCaer = () => avisoPlayer('¡Uy! Te llevo de vuelta a la azotea.');
+controlador.alCaer = () => avisoPlayer('¡Uy! Te llevo de vuelta.');
 controlador.alSaltar = () => sonar('salto');
 gancho.alDisparar = () => sonar('gancho');
 
@@ -74,6 +74,8 @@ if (new URLSearchParams(location.search).has('prueba')) {
       teletransportar: (x: number, y: number, z: number) =>
         controlador.teletransportar(new THREE.Vector3(x, y, z)),
       puntos: () => partida?.puntosDeInteres().map((p) => p.toArray()) ?? [],
+      ciudad: () => ciudad,
+      enAuto: () => controlador.auto !== null,
     },
   });
 }
@@ -199,6 +201,7 @@ function mostrarCasos(): void {
 
 const mundo: Mundo = {
   escena,
+  camara,
   posicionCarmen: controlador.posicion,
   cambiarCiudad(nueva, cielo) {
     escena.remove(ciudad.grupo);
@@ -208,7 +211,8 @@ const mundo: Mundo = {
     anclajes.splice(0, anclajes.length, ...ciudad.anclajes);
     (escena.background as THREE.Color).setHex(cielo);
     escena.fog?.color.setHex(cielo);
-    controlador.teletransportar(ciudad.inicio);
+    // Carmen llega mirando por la calle del medio, hacia el auto y el aeropuerto.
+    controlador.teletransportar(ciudad.inicio, false, ciudad.inicio.clone().setZ(ciudad.inicio.z + 20));
   },
   bloquear(valor) {
     bloqueado = valor;
@@ -236,11 +240,30 @@ const mundo: Mundo = {
     guardarProgreso(progreso);
   },
   alSalir: salirAlTitulo,
+  teletransportar: (destino, adentro, mirarHacia) => {
+    entrada.modoAuto(false);
+    controlador.teletransportar(destino, adentro, mirarHacia);
+  },
+  auto: () => controlador.auto,
+  subirAuto(auto) {
+    controlador.subirAuto(auto);
+    entrada.modoAuto(true);
+  },
+  bajarAuto() {
+    controlador.bajarAuto();
+    entrada.modoAuto(false);
+  },
+  pidioUsar: () => entrada.usar,
+  mostrarAccion: (accion) => entrada.mostrarAccion(accion),
+  ocultarCarmen(oculta) {
+    carmen.modelo.visible = !oculta;
+  },
 };
 
 function salirAlTitulo(): void {
   partida?.terminar();
   partida = null;
+  if (controlador.auto) mundo.bajarAuto();
   jugando = false;
   bloqueado = false;
   document.body.classList.remove('jugando', 'bloqueado');
@@ -252,8 +275,8 @@ function explicarControles(): void {
   avisoPlayer(
     segunNivel(
       esTactil()
-        ? ['Usa el círculo para caminar y el botón para saltar. Desliza el dedo para mirar.', 'Mueve el círculo para caminar. ¡Toca Saltar!']
-        : ['Camina con las flechas y salta con espacio. Arrastra el mouse para mirar.', 'Camina con las flechas. ¡Salta con espacio!'],
+        ? ['Usa el círculo para caminar por la calle y el botón para saltar. Desliza el dedo para mirar.', 'Mueve el círculo para caminar. ¡Toca Saltar!']
+        : ['Camina por la calle con las flechas y salta con espacio. Arrastra el mouse para mirar.', 'Camina con las flechas. ¡Salta con espacio!'],
     ),
     7,
   );

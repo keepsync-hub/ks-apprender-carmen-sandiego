@@ -34,16 +34,23 @@ export function segmentoCruzaCaja(a: THREE.Vector3, b: THREE.Vector3, caja: THRE
 }
 
 const debajo = new THREE.Vector3();
+const edificio = new THREE.Vector3();
 
-/** true si nada tapa la línea entre el pecho de Carmen y el anclaje. */
+/**
+ * true si nada tapa la línea entre el pecho de Carmen y el anclaje. Se ignoran el
+ * poste que sostiene al anclaje y el edificio que está debajo: desde la calle, Carmen
+ * dispara hacia arriba y el gancho la sube por la pared de ese mismo edificio.
+ */
 export function hayLineaDeVista(
   desde: THREE.Vector3,
   anclaje: THREE.Vector3,
   solidos: readonly THREE.Box3[],
 ): boolean {
-  // Se ignora el poste que sostiene al anclaje: la caja que contiene el punto justo debajo.
   debajo.set(anclaje.x, anclaje.y - 0.5, anclaje.z);
-  return !solidos.some((caja) => !caja.containsPoint(debajo) && segmentoCruzaCaja(desde, anclaje, caja));
+  edificio.set(anclaje.x, anclaje.y - ALTURA_ANCLAJE_SOBRE_AZOTEA - 0.5, anclaje.z);
+  return !solidos.some(
+    (caja) => !caja.containsPoint(debajo) && !caja.containsPoint(edificio) && segmentoCruzaCaja(desde, anclaje, caja),
+  );
 }
 
 const pecho = new THREE.Vector3();

@@ -5,6 +5,20 @@ Juegas como **Carmen Sandiego** (serie de Netflix) en un mundo 3D de bloques est
 sigues pistas geográficas como en el clásico de los 90 y usas sus gadgets: gancho, labial
 hacker, planeador y más.
 
+## Explora la ciudad como en Roblox
+
+- **Calles**: Carmen camina por las calles (no solo por los techos) y sube a las azoteas
+  con el gancho, también desde la calle.
+- **Autos**: hay autos descapotables estacionados; con **E** (o el botón verde en el
+  celular) te subes, manejas con las flechas y vuelves a apretar **E** para bajarte.
+- **Casas y locales**: casas, cafés, museos, tiendas y bibliotecas con puerta. Adentro
+  puede haber un testigo (el «!» sobre la puerta lo avisa) y una **lupa dorada** con una
+  pista extra (una postal del ladrón) o un dato curioso de la ciudad.
+- **Aeropuerto**: al final de la calle del medio está el avión de Zack. Con todas las
+  pistas, una luz amarilla lo marca; sube con **E**, elige tu vuelo en el tablero de
+  **Salidas** y vuela al país que quieras. Si el ladrón no fue allá, la gente te lo dirá
+  y puedes volver al avión para elegir otro destino (cada error cuesta una estrella).
+
 ## Aprende inglés jugando
 
 Con la misma dinámica de [Aprender Jugando 3D](https://github.com/keepsync-hub/ks-apprender-3d),

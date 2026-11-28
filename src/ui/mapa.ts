@@ -2,8 +2,8 @@ import { CIUDADES } from '../data/ciudades';
 import type { IdCiudad } from '../data/tipos';
 import { sonar } from '../core/sonido';
 import { hablar } from '../core/voz';
-import { banderaSvg, imagenPista } from './banderas';
-import { boton, elemento, limpiar } from './pantallas';
+import { banderaSvg } from './banderas';
+import { elemento, limpiar } from './pantallas';
 
 // Mapamundi retro: continentes pixelados, puntos de ciudades y una línea punteada
 // por donde vuela el avión de Zack, como en el juego de 1985.
@@ -29,7 +29,7 @@ const CONTINENTES: [number, number][][] = [
 const x = (lon: number) => lon + 180;
 const y = (lat: number) => 90 - lat;
 
-function svgMapa(origen: IdCiudad, opciones: IdCiudad[]): string {
+export function svgMapa(origen: IdCiudad, opciones: IdCiudad[]): string {
   const tierra = CONTINENTES.map(
     (c) => `<polygon points="${c.map(([lon, lat]) => `${x(lon)},${y(lat)}`).join(' ')}" />`,
   ).join('');
@@ -51,95 +51,47 @@ function svgMapa(origen: IdCiudad, opciones: IdCiudad[]): string {
     </svg>`;
 }
 
-export interface OpcionesMapa {
-  origen: IdCiudad;
-  opciones: IdCiudad[];
-  aprendiz: boolean;
-  /** Devuelve true si el destino es correcto. */
-  alElegir: (destino: IdCiudad) => boolean;
-  /** Se llama al terminar el vuelo al destino correcto. */
-  alLlegar: (destino: IdCiudad) => void;
-  /** Pista extra de Player cuando se equivoca. */
-  ayuda: string;
-  /** Imágenes de las pistas de destino de esta ciudad, para comparar con las tarjetas. */
-  pistas: string[];
-}
-
-export function mostrarMapa(opciones: OpcionesMapa): void {
+/**
+ * Mapamundi con el vuelo del avión de Zack desde `origen` hasta `destino`, siguiendo
+ * una línea punteada como en el juego de 1985. Al aterrizar llama a `alLlegar`.
+ */
+export function mostrarVuelo(origen: IdCiudad, destino: IdCiudad, alLlegar: () => void): void {
   limpiar();
+  const o = CIUDADES[origen];
+  const c = CIUDADES[destino];
   const ventana = elemento('div', 'ventana ventana-mapa');
-  const pregunta = '¿A dónde fue el ladrón?';
-  ventana.append(elemento('p', 'subtitulo', pregunta));
-  const tira = elemento('div', 'tira-pistas');
-  tira.append(elemento('span', 'etiqueta', 'Tus pistas:'), ...opciones.pistas.map(imagenPista));
-  ventana.append(tira);
+  const titulo = `¡Volando a ${c.nombre}, ${c.pais}!`;
+  ventana.append(elemento('p', 'subtitulo', titulo));
   const mapa = elemento('div', 'marco-mapa');
-  mapa.innerHTML = svgMapa(opciones.origen, opciones.opciones);
+  mapa.innerHTML = svgMapa(origen, [destino]);
   ventana.append(mapa);
-  const mensaje = elemento('p', 'texto mensaje-mapa');
-  const tarjetas = elemento('div', 'tarjetas-destino');
+  const llegada = elemento('div', 'tarjetas-destino');
+  const tarjeta = elemento('div', 'tarjeta-destino correcta');
+  const bandera = elemento('span', 'tarjeta-bandera');
+  bandera.innerHTML = banderaSvg(destino);
+  tarjeta.append(bandera, elemento('span', 'tarjeta-icono', c.icono), elemento('span', 'tarjeta-nombre', `${c.nombre}, ${c.pais}`));
+  llegada.append(tarjeta);
+  ventana.append(llegada);
+  document.getElementById('ui')!.append(ventana);
+  hablar(titulo);
+  sonar('fanfarria');
 
   const svg = mapa.querySelector('svg')!;
   const ruta = svg.querySelector<SVGLineElement>('.ruta')!;
   const avion = svg.querySelector<SVGTextElement>('.avion')!;
-  const o = CIUDADES[opciones.origen];
-
-  const apuntar = (id: IdCiudad) => {
-    const c = CIUDADES[id];
-    ruta.setAttribute('x2', String(x(c.lon)));
-    ruta.setAttribute('y2', String(y(c.lat)));
+  ruta.setAttribute('x2', String(x(c.lon)));
+  ruta.setAttribute('y2', String(y(c.lat)));
+  const inicio = performance.now();
+  const duracion = 2600;
+  const paso = (ahora: number) => {
+    const t = Math.min(1, (ahora - inicio) / duracion);
+    avion.setAttribute('x', String(x(o.lon) + (x(c.lon) - x(o.lon)) * t));
+    avion.setAttribute('y', String(y(o.lat) + (y(c.lat) - y(o.lat)) * t));
+    if (t < 1) requestAnimationFrame(paso);
+    else {
+      limpiar();
+      alLlegar();
+    }
   };
-
-  const volar = (id: IdCiudad) => {
-    const c = CIUDADES[id];
-    const inicio = performance.now();
-    const duracion = 1400;
-    const paso = (ahora: number) => {
-      const t = Math.min(1, (ahora - inicio) / duracion);
-      avion.setAttribute('x', String(x(o.lon) + (x(c.lon) - x(o.lon)) * t));
-      avion.setAttribute('y', String(y(o.lat) + (y(c.lat) - y(o.lat)) * t));
-      if (t < 1) requestAnimationFrame(paso);
-      else {
-        limpiar();
-        opciones.alLlegar(id);
-      }
-    };
-    requestAnimationFrame(paso);
-  };
-
-  for (const id of opciones.opciones) {
-    const c = CIUDADES[id];
-    const tarjeta = boton('', () => {
-      if (tarjetas.classList.contains('volando')) return;
-      apuntar(id);
-      if (opciones.alElegir(id)) {
-        tarjetas.classList.add('volando');
-        tarjeta.classList.add('correcta');
-        mensaje.textContent = `¡Vamos a ${c.nombre}!`;
-        hablar(`¡Vamos a ${c.nombre}!`);
-        sonar('fanfarria');
-        volar(id);
-      } else {
-        tarjeta.classList.add('equivocada');
-        tarjeta.disabled = true;
-        mensaje.textContent = opciones.ayuda;
-        hablar(opciones.ayuda);
-      }
-    });
-    tarjeta.classList.add('tarjeta-destino');
-    tarjeta.replaceChildren();
-    const bandera = elemento('span', 'tarjeta-bandera');
-    bandera.innerHTML = banderaSvg(id);
-    tarjeta.append(
-      bandera,
-      elemento('span', 'tarjeta-icono', c.icono),
-      elemento('span', 'tarjeta-nombre', opciones.aprendiz ? c.pais : `${c.nombre}, ${c.pais}`),
-    );
-    tarjeta.addEventListener('pointerenter', () => apuntar(id));
-    tarjetas.append(tarjeta);
-  }
-
-  ventana.append(tarjetas, mensaje);
-  document.getElementById('ui')!.append(ventana);
-  hablar(`${pregunta} Mira tus pistas y elige.`);
+  requestAnimationFrame(paso);
 }
