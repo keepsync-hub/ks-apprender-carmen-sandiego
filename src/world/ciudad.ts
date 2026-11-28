@@ -146,6 +146,19 @@ export function crearCiudad(tema: TemaCiudad = TEMA_ENTRENAMIENTO, semilla = 198
   const r = azar(semilla);
 
   bloque(200, 1, 200, tema.suelo ?? 0x5d6068, 0, -0.5, 0);
+  // Muro bajo en el borde del mundo para que ni Carmen ni los autos se caigan.
+  // Se ve de 2 de alto, pero choca hasta muy arriba (no se puede saltar).
+  for (const [ancho, fondo, x, z] of [
+    [200, 1, 0, -99.5],
+    [200, 1, 0, 99.5],
+    [1, 200, -99.5, 0],
+    [1, 200, 99.5, 0],
+  ]) {
+    bloque(ancho, 2, fondo, 0xd6202b, x, 1, z);
+    solidos.push(
+      new THREE.Box3(new THREE.Vector3(x - ancho / 2, 0, z - fondo / 2), new THREE.Vector3(x + ancho / 2, 60, z + fondo / 2)),
+    );
+  }
   const rangoAltura = (tema.alturaMaxima ?? 18) - 4;
   const inicio = new THREE.Vector3(-2, 0, 6);
 

@@ -98,6 +98,8 @@ export function crearAuto(color: number, x: number, z: number, rumbo: number): A
 
   const posicion = new THREE.Vector3(x, 0, z);
   const velocidad = new THREE.Vector3();
+  /** Último lugar donde el auto tocó el suelo, para volver si alguna vez cae. */
+  const ultimoSuelo = posicion.clone();
   const cajaChoque = new THREE.Box3();
   const actualizarCaja = () => {
     cajaChoque.min.set(posicion.x - CUERPO_AUTO.radio, posicion.y, posicion.z - CUERPO_AUTO.radio);
@@ -137,11 +139,18 @@ export function crearAuto(color: number, x: number, z: number, rumbo: number): A
       velocidad.y -= GRAVEDAD * dt;
       const antes = posicion.clone();
       const { enSuelo } = moverConColisiones(posicion, velocidad, dt, solidos, CUERPO_AUTO);
-      if (enSuelo) velocidad.y = 0;
+      if (enSuelo) {
+        velocidad.y = 0;
+        ultimoSuelo.copy(posicion);
+      }
       // Si chocó de frente, se detiene (sin daño, solo un «¡bonk!»).
       const avance = Math.hypot(posicion.x - antes.x, posicion.z - antes.z);
       if (Math.abs(auto.rapidez) > 2 && avance < Math.abs(auto.rapidez) * dt * 0.3) auto.rapidez = 0;
-      if (posicion.y < -10) posicion.set(antes.x, 2, antes.z);
+      if (posicion.y < -10) {
+        posicion.copy(ultimoSuelo);
+        velocidad.set(0, 0, 0);
+        auto.rapidez = 0;
+      }
 
       for (const rueda of ruedas) rueda.rotation.x += (auto.rapidez * dt) / 0.55;
       ruedas[0].rotation.y = ruedas[1].rotation.y = -doblar * 0.4;

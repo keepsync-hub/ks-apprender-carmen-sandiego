@@ -32,4 +32,12 @@ describe('auto', () => {
     expect(auto.modelo.position.z).toBeLessThan(6);
     expect(auto.rapidez).toBeLessThan(3);
   });
+
+  it('si cae fuera del suelo, vuelve al último lugar firme', () => {
+    const chico = new THREE.Box3(new THREE.Vector3(-5, -1, -5), new THREE.Vector3(5, 0, 5));
+    const auto = crearAuto(0xff0000, 0, 0, 0);
+    manejar(auto, 4, 1, 0, [chico]);
+    expect(auto.modelo.position.y).toBeGreaterThan(-10);
+    expect(Math.abs(auto.modelo.position.z)).toBeLessThan(10);
+  });
 });

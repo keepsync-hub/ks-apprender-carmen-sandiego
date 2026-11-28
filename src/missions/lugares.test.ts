@@ -4,7 +4,7 @@ import { CASOS } from '../data/casos';
 import { CIUDADES } from '../data/ciudades';
 import type { IdCiudad } from '../data/tipos';
 import { ALCANCE, hayLineaDeVista } from '../gadgets/gancho';
-import { CUERPO_AUTO } from '../world/auto';
+import { crearAuto, CUERPO_AUTO } from '../world/auto';
 import { crearCiudad, semillaDe, type Ciudad } from '../world/ciudad';
 import { hayChoque } from '../world/fisica';
 import { lugaresTestigos, rutaDeHuida, sobreAzotea } from './lugares';
@@ -57,6 +57,16 @@ describe.each([...ciudadesDeCasos])('%s', (id) => {
       expect(hayChoque(p.afuera, ciudad.solidos)).toBe(false);
       expect(hayChoque(p.interior.entrada, ciudad.solidos)).toBe(false);
     }
+  });
+
+  it('un auto que maneja derecho hasta el borde choca con el muro y no se cae', () => {
+    // Entre el letrero y la pista del aeropuerto hay campo abierto hasta el borde (+x).
+    const auto = crearAuto(0xff0000, 20, 54, Math.PI / 2);
+    const otros = ciudad.solidos;
+    for (let t = 0; t < 20; t += 1 / 60) auto.manejar(1 / 60, 1, 0, otros);
+    expect(auto.modelo.position.y).toBeGreaterThan(-0.5);
+    expect(auto.modelo.position.x).toBeGreaterThan(90);
+    expect(auto.modelo.position.x).toBeLessThan(99);
   });
 
   it('los autos no están encima de nada', () => {
