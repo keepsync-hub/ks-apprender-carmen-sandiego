@@ -13,14 +13,20 @@ import { mostrarCrimeNet } from '../ui/crimenet';
 import { mostrarHackeo } from '../ui/hackeo';
 import { mostrarVuelo } from '../ui/mapa';
 import { mostrarPalabra, type OpcionesPalabra } from '../ui/palabra-ui';
+import { PALABRAS_POR_ID, type Palabra } from '../data/palabras';
+import { hablarFrases } from '../core/voz';
 import { avisoPlayer, dialogo, elemento, limpiar, type Linea } from '../ui/pantallas';
+import { mostrarAtlas } from '../ui/atlas';
+import { crearHud, type Objetivo } from '../ui/hud';
 import { mostrarVuelos } from '../ui/vuelos';
 import type { Auto } from '../world/auto';
 import { crearCiudad, semillaDe, type Ciudad } from '../world/ciudad';
+import { crearFicha, type Ficha } from '../world/fichas';
 import { NOMBRES_INTERIOR } from '../world/interior';
-import { EstadoCaso, rango } from './caso';
+import { EstadoCaso, type CasoGuardado } from './caso';
 import { lugaresTestigos, lugaresVecinos, PUERTA_PISTA_EXTRA, rutaDeHuida, type LugarTestigo } from './lugares';
-import { elegirPalabra, type Vocabulario } from './palabras';
+import { elegirPalabra, modoPara, palabrasDeCalle, type Agenda, type Vocabulario } from './palabras';
+import { rango } from './rango';
 
 // Orquesta un caso completo: carga cada ciudad, ubica testigos en la calle, dentro
 // de las casas y en las azoteas, maneja las puertas, los autos y el aeropuerto, y
@@ -37,10 +43,17 @@ export interface Mundo {
   /** true detiene a Carmen mientras hay una pantalla encima (diálogo, mapa…). */
   bloquear(bloqueado: boolean): void;
   nivel: () => Dificultad;
-  /** Se llama al resolver el caso con las estrellas; devuelve casos resueltos antes y después. */
+  /** Se llama al resolver el caso con las estrellas; devuelve los puntos antes y después. */
   alResolver(casoId: string, estrellas: number): { antes: number; despues: number };
   /** Palabras en inglés aprendidas, con su dominio. */
   vocabulario(): Vocabulario;
+  agenda(): Agenda;
+  /** Sella el pasaporte al llegar a una ciudad. */
+  sellar(ciudad: IdCiudad): void;
+  /** Guarda el caso a medias para poder continuarlo otro día. */
+  guardarCaso(avance: AvanceCaso): void;
+  /** Al terminar un caso: vuelve a la lista de casos. */
+  alElegirOtro(): void;
   /** Guarda la respuesta a «aprende una palabra». */
   alResponderPalabra(id: string, alPrimerIntento: boolean): void;
   alSalir(): void;
@@ -63,6 +76,7 @@ const DISTANCIA_PUERTA = 2.4;
 const DISTANCIA_AUTO = 3.8;
 const DISTANCIA_AVION = 3.5;
 const DISTANCIA_OBJETO = 2.8;
+const DISTANCIA_FICHA = 2.6;
 const DURACION_DESPEGUE = 3.4;
 const DISTANCIA_HUIDA = 7;
 const DISTANCIA_ATRAPAR = 2.8;
@@ -87,6 +101,12 @@ interface Accion {
   hacer: () => void;
 }
 
+export interface AvanceCaso {
+  estado: CasoGuardado;
+  palabras: string[];
+  encontradas: string[];
+}
+
 export interface Partida {
   actualizar(dt: number, tiempo: number): void;
   terminar(): void;
@@ -94,8 +114,8 @@ export interface Partida {
   puntosDeInteres(): THREE.Vector3[];
 }
 
-export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
-  const estado = new EstadoCaso(caso, mundo.nivel());
+export function iniciarPartida(caso: Caso, mundo: Mundo, avance: AvanceCaso | null = null): Partida {
+  const estado = avance ? EstadoCaso.retomar(caso, avance.estado) : new EstadoCaso(caso, mundo.nivel());
   const segun = (linea: Omit<Linea, 'aprendiz'> & { aprendiz: string }) => linea;
   let ciudad: Ciudad | null = null;
   /** La ciudad donde está Carmen (puede ser un destino equivocado). */
@@ -122,7 +142,15 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
   let salto: { desde: THREE.Vector3; hasta: THREE.Vector3; t: number } | null = null;
   let atrapado = false;
   /** Palabras en inglés que salieron en este caso, para la pantalla final. */
-  const palabrasDelCaso: string[] = [];
+  const palabrasDelCaso: string[] = [...(avance?.palabras ?? [])];
+  /** Palabras recogidas en las calles durante este caso. */
+  const encontradas: string[] = [...(avance?.encontradas ?? [])];
+  let fichas: Ficha[] = [];
+  const hud = crearHud();
+
+  function guardar(): void {
+    mundo.guardarCaso({ estado: estado.guardar(), palabras: palabrasDelCaso, encontradas });
+  }
 
   const botonLibreta = elemento('button', 'boton boton-libreta', '📒');
   botonLibreta.ariaLabel = 'Libreta de pistas';
@@ -149,8 +177,34 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
       if (t.marcaPuerta) mundo.escena.remove(t.marcaPuerta.grupo);
     }
     testigos = [];
+    for (const f of fichas) quitarFicha(f);
     if (ladron) mundo.escena.remove(ladron.modelo);
     ladron = null;
+  }
+
+  function quitarFicha(ficha: Ficha): void {
+    fichas = fichas.filter((f) => f !== ficha);
+    mundo.escena.remove(ficha.modelo);
+    ficha.liberar();
+  }
+
+  /** Pone palabras en las calles: verlas y oírlas antes de que las pregunten. */
+  function ponerFichas(c: Ciudad): void {
+    const palabras = palabrasDeCalle(mundo.vocabulario(), c.lugaresFichas.length, encontradas);
+    fichas = palabras.map((p, i) => crearFicha(p, c.lugaresFichas[i]));
+    for (const f of fichas) mundo.escena.add(f.modelo);
+  }
+
+  function recogerFichas(carmen: THREE.Vector3): void {
+    const ficha = fichas.find((f) => Math.hypot(f.modelo.position.x - carmen.x, f.modelo.position.z - carmen.z) < DISTANCIA_FICHA && carmen.y < 3);
+    if (!ficha) return;
+    const { id, emoji, en, es } = ficha.palabra;
+    encontradas.push(id);
+    quitarFicha(ficha);
+    sonar('puerta');
+    hud.mostrarPalabra(emoji, en, es);
+    hablarFrases([{ texto: en, ingles: true }, { texto: es }, { texto: en, ingles: true }]);
+    guardar();
   }
 
   function mirarHacia(modelo: THREE.Object3D, punto: THREE.Vector3): void {
@@ -168,6 +222,9 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
     const datos = CIUDADES[id];
     ciudad = crearCiudad(datos.tema, semillaDe(id));
     mundo.cambiarCiudad(ciudad, datos.tema.cielo);
+    mundo.sellar(id);
+    // En la ciudad final manda la persecución: sin palabras que distraigan.
+    if (equivocada || !estado.enFinal) ponerFichas(ciudad);
 
     if (equivocada) {
       // Nadie vio al ladrón: se puede volver al avión de inmediato.
@@ -185,6 +242,9 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
       color: actuales[i].color,
       computadora: actuales[i].tipo === 'computadora',
     }));
+    // Al continuar un caso guardado, algunos ya contaron su pista.
+    for (const t of testigos) if (estado.yaHablo(t.indice!)) marcarEscuchado(t);
+    ciudad.aeropuerto.luz.visible = estado.pistasCompletas;
   }
 
   function ponerTestigos(
@@ -253,7 +313,7 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
           quien: 'testigo',
           nombre: datos.nombre,
           motivo: {
-            texto: '¡Te cuento lo que vi! Pero antes, aprende una palabra en inglés.',
+            texto: '¡Te cuento lo que vi! Pero antes, una palabra en inglés.',
             aprendiz: '¡Te doy mi pista! Primero, una palabra.',
           },
         },
@@ -275,17 +335,20 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
     });
   }
 
-  /** Enseña la siguiente palabra en inglés y sigue con `despues` al acertar. */
+  /** Practica una palabra en inglés (la que toque, o `fija`) y sigue con `despues`. */
   function aprenderPalabra(
     quien: Pick<OpcionesPalabra, 'quien' | 'nombre' | 'motivo'>,
     despues: () => void,
+    fija?: Palabra,
   ): void {
-    const palabra = elegirPalabra(mundo.vocabulario(), palabrasDelCaso);
+    const palabra =
+      fija ?? elegirPalabra(mundo.vocabulario(), { usadas: palabrasDelCaso, agenda: mundo.agenda(), encontradas });
     if (!palabrasDelCaso.includes(palabra.id)) palabrasDelCaso.push(palabra.id);
     mostrarPalabra({
       ...quien,
       palabra,
       nivel: mundo.nivel(),
+      modo: modoPara(mundo.vocabulario()[palabra.id], mundo.nivel()),
       alTerminar(alPrimerIntento) {
         mundo.alResponderPalabra(palabra.id, alPrimerIntento);
         despues();
@@ -304,6 +367,14 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
           nombre: 'Vecino',
           texto: `¿Alguien con ${caso.tesoro}? No, por aquí no pasó nadie así.`,
           aprendiz: 'No vi a nadie así.',
+        }),
+        // Equivocarse también enseña: por qué esta ciudad no calza con las pistas.
+        segun({
+          quien: 'testigo',
+          nombre: 'Vecino',
+          texto: `Aquí en ${CIUDADES[ciudadVisible].nombre} vas a encontrar: ${CIUDADES[ciudadVisible].atlas.join(', ')}.`,
+          aprendiz: `Esto es ${CIUDADES[ciudadVisible].pais}.`,
+          imagen: `bandera:${ciudadVisible}`,
         }),
         ...(primero
           ? [
@@ -331,6 +402,7 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
     const datos = estado.testigosActuales()[indice];
     const pista = estado.hablarCon(indice);
     marcarEscuchado(t);
+    guardar();
     const quien = datos.tipo === 'computadora' ? 'computadora' : 'testigo';
     dialogo(
       [{ quien, nombre: datos.nombre, texto: pista.texto, aprendiz: pista.aprendiz, imagen: pista.imagen }],
@@ -399,7 +471,11 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
             aprendiz: 'Primero: ¿quién es el ladrón?',
           }),
         ],
-        () => mostrarCrimeNet(estado, abrirVuelos),
+        () =>
+          mostrarCrimeNet(estado, () => {
+            guardar();
+            abrirVuelos();
+          }),
       );
     } else {
       abrirVuelos();
@@ -419,6 +495,7 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
         despegar(destino);
       },
       alCancelar: cerrarPantalla,
+      alAbrirAtlas: () => mostrarAtlas(abrirVuelos),
     });
   }
 
@@ -457,7 +534,9 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
     mundo.ocultarCarmen(false);
     const nombre = CIUDADES[destino].nombre;
     const aprendiz = mundo.nivel() === 'aprendiz';
-    if (!estado.elegirDestino(destino)) {
+    const correcto = estado.elegirDestino(destino);
+    guardar();
+    if (!correcto) {
       // El ladrón no vino aquí: se descubre preguntando a la gente.
       descartados.push(destino);
       cargarCiudad(destino, true);
@@ -526,6 +605,7 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
     const extra = i === PUERTA_PISTA_EXTRA && enParada ? estado.pistaExtra() : null;
     if (extra) {
       estado.anotar(extra);
+      guardar();
       dialogo(
         [{ quien: 'carmen', texto: extra.texto, aprendiz: extra.aprendiz, imagen: extra.imagen }],
         cerrarPantalla,
@@ -635,6 +715,8 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
             },
           },
           entregarTesoro,
+          // La clave es una palabra de este mismo caso: recordar justo al final.
+          PALABRAS_POR_ID[palabrasDelCaso[0]],
         ),
     );
   }
@@ -663,12 +745,12 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
         const { antes, despues } = mundo.alResolver(caso.id, estrellas);
         mostrarResultado({
           estado,
-          rango: rango(despues),
+          puntos: despues,
           subioDeRango: rango(antes) !== rango(despues),
           palabras: palabrasDelCaso,
-          alTitulo: () => {
+          alElegirOtro: () => {
             terminar();
-            mundo.alSalir();
+            mundo.alElegirOtro();
           },
         });
       },
@@ -735,15 +817,41 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
     mundo.mostrarAccion(null);
     mundo.ocultarCarmen(false);
     quitarPersonajes();
+    hud.quitar();
     botonLibreta.remove();
+  }
+
+  /** Qué hacer ahora y hacia dónde: siempre visible arriba a la izquierda. */
+  function objetivo(): Objetivo | null {
+    const c = ciudad;
+    if (!c || enPantalla || despegue) return null;
+    const carmen = mundo.posicionCarmen;
+    const conAltura = (texto: string, p: THREE.Vector3): Objetivo => ({
+      texto: p.y > carmen.y + 3 ? `${texto} ⬆️ ¡Usa el gancho!` : texto,
+      punto: p,
+    });
+    const pendientes = testigos.filter((t) => !t.escuchado);
+    if (interiorActual !== null) {
+      const aqui = pendientes.find((t) => t.puerta === interiorActual);
+      if (aqui) return { texto: '❗ Te esperan aquí', punto: aqui.personaje.modelo.position };
+      const interior = c.puertas[interiorActual].interior;
+      if (!examinados.has(interiorActual)) return { texto: '🔍 Examina la lupa', punto: interior.lugarObjeto };
+      return { texto: '🚪 Sal a la calle', punto: interior.salida };
+    }
+    if (ladron) return atrapado ? null : conAltura('🏃 ¡Atrapa al ladrón!', ladron.modelo.position);
+    if (ciudadVisible !== estado.ciudadActual || estado.pistasCompletas) return { texto: '✈️ Ve al avión', punto: c.aeropuerto.abordar };
+    const lugarDe = (t: TestigoEnMundo) => (t.puerta === undefined ? t.personaje.modelo.position : c.puertas[t.puerta].afuera);
+    const cercano = pendientes
+      .map(lugarDe)
+      .sort((a, b) => a.distanceTo(carmen) - b.distanceTo(carmen))[0];
+    return conAltura(`🔎 Pistas ${testigos.length - pendientes.length} de ${testigos.length}`, cercano);
   }
 
   // --- Inicio del caso
   cargarCiudad(estado.ciudadActual);
   abrirPantalla();
   const primera = CIUDADES[estado.ciudadActual].nombre;
-  dialogo(
-    [
+  const inicioCaso: Linea[] = [
       segun({
         quien: 'player',
         texto: `¡Red! Alguien de V.I.L.E. robó ${caso.tesoro} aquí, en ${primera}.`,
@@ -751,24 +859,25 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
       }),
       segun({
         quien: 'player',
-        texto: 'Busca el «!» amarillo: hay testigos en la calle, dentro de las casas y en las azoteas.',
-        aprendiz: 'Busca el «!» amarillo.',
+        texto: `Sigue la flecha hasta los testigos y recoge palabras en la calle. ${esTactil() ? 'Con el botón verde' : 'Con la tecla E'} entras a las casas y manejas autos.`,
+        aprendiz: '¡Sigue la flecha y recoge palabras!',
       }),
-      segun({
-        quien: 'ivy',
-        texto: esTactil()
-          ? 'Toca el botón de abajo para entrar a las casas o subirte a un auto. ¡En las casas hay lupas con pistas extra!'
-          : 'Con la tecla E entras a las casas y te subes a los autos. ¡En las casas hay lupas con pistas extra!',
-        aprendiz: esTactil() ? 'Toca el botón para entrar o manejar.' : 'Aprieta E para entrar o manejar.',
-      }),
-      segun({ quien: 'carmen', texto: '¡Vamos a devolverlo a su dueño!', aprendiz: '¡A devolverlo!' }),
-    ],
-    cerrarPantalla,
-  );
+  ];
+  const alContinuar: Linea[] = [
+    segun({
+      quien: 'player',
+      texto: `¡Volviste! Seguimos en ${primera}, buscando ${caso.tesoro}. Tus pistas están en la libreta.`,
+      aprendiz: '¡Volviste! Sigamos.',
+    }),
+  ];
+  guardar();
+  dialogo(avance ? alContinuar : inicioCaso, cerrarPantalla);
 
   return {
     actualizar(dt, tiempo) {
       if (terminada) return;
+      hud.actualizar(objetivo(), mundo.posicionCarmen, mundo.camara);
+      for (const f of fichas) f.animar(tiempo);
       for (const t of testigos) {
         t.personaje.animar(tiempo);
         t.marcaPuerta?.animar(tiempo);
@@ -780,6 +889,7 @@ export function iniciarPartida(caso: Caso, mundo: Mundo): Partida {
       if (enPantalla) return;
       const carmen = mundo.posicionCarmen;
       const enAuto = mundo.auto() !== null;
+      recogerFichas(carmen);
       for (const t of testigos) {
         if (t.escuchado || enAuto) continue;
         const p = t.personaje.modelo.position;

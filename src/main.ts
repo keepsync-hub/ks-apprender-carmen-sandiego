@@ -10,7 +10,8 @@ import { CASOS } from './data/casos';
 import type { Caso } from './data/tipos';
 import { crearGancho } from './gadgets/gancho';
 import { iniciarPartida, type Mundo, type Partida } from './missions/partida';
-import { registrarRespuesta } from './missions/palabras';
+import { registrarRespuesta, registrarTurno } from './missions/palabras';
+import { calcularPuntos } from './missions/rango';
 import { crearCarmen } from './player/carmen';
 import { crearControlador } from './player/controlador';
 import {
@@ -24,6 +25,7 @@ import {
   mostrarTitulo,
 } from './ui/pantallas';
 import { elegirCaso } from './ui/caso-ui';
+import { mostrarPasaporte } from './ui/pasaporte';
 import { crearCiudad, type Ciudad } from './world/ciudad';
 
 const lienzo = document.getElementById('scene') as HTMLCanvasElement;
@@ -82,6 +84,13 @@ if (new URLSearchParams(location.search).has('prueba')) {
 
 const progreso = cargarProgreso();
 
+/** Actualiza el rango (nunca baja) y guarda. */
+function guardar(): void {
+  progreso.puntosMaximos = Math.max(progreso.puntosMaximos, calcularPuntos(progreso));
+  guardarProgreso(progreso);
+}
+guardar(); // un progreso anterior recibe sus puntos de inmediato
+
 function aplicarAjustes(ajustes: Ajustes): void {
   configurarVoz(ajustes.voz);
   configurarSonido(ajustes.sonido);
@@ -102,9 +111,10 @@ let bloqueado = false;
 let partida: Partida | null = null;
 let explicoControles = false;
 let faltaExplicarControles = false;
-let vioBienvenida = false;
+let vioBienvenida = progreso.casosResueltos.length > 0 || progreso.casoActual !== null;
 let explicoGancho = false;
 let momentoInicio = 0;
+let puntosAlEmpezar = 0;
 const botonGancho = document.querySelector<HTMLButtonElement>('.boton-gancho');
 
 function ajustarTamano(): void {
@@ -125,7 +135,7 @@ renderer.setAnimationLoop(() => {
     controlador.actualizar(dt, t);
     botonGancho?.classList.toggle('sin-objetivo', !gancho.objetivo && !gancho.activo);
     // La primera vez que aparece el aro amarillo, Player explica el gancho.
-    if (!explicoGancho && gancho.objetivo && t - momentoInicio > 8) {
+    if (!explicoGancho && !controlador.auto && gancho.objetivo && t - momentoInicio > 8) {
       explicoGancho = true;
       avisoPlayer(
         segunNivel(
@@ -165,24 +175,9 @@ function bienvenida(): void {
         aprendiz: 'V.I.L.E. quiere robar un tesoro.',
       },
       {
-        quien: 'carmen',
-        texto: 'Entonces se lo quitaremos y lo devolveremos a su dueño.',
-        aprendiz: '¡Y yo lo voy a devolver!',
-      },
-      {
-        quien: 'zack',
-        texto: 'Ivy y yo te esperamos en el auto, ¡listos para viajar!',
-        aprendiz: '¡Te esperamos en el auto!',
-      },
-      {
-        quien: 'ivy',
-        texto: 'Y revisé tu gancho. ¡Quedó como nuevo!',
-        aprendiz: '¡Tu gancho está listo!',
-      },
-      {
         quien: 'player',
-        texto: '¡Tenemos una misión! Te cuento todo al llegar.',
-        aprendiz: '¡Tenemos una misión!',
+        texto: 'Sigue sus pistas por el mundo y aprende palabras en inglés. ¡Vamos!',
+        aprendiz: '¡Sigamos sus pistas!',
       },
     ],
     mostrarCasos,
@@ -194,7 +189,10 @@ function mostrarCasos(): void {
     casos: CASOS,
     estrellas: progreso.estrellas,
     palabrasAprendidas: Object.keys(progreso.palabras).length,
+    puntos: progreso.puntosMaximos,
+    aMedias: progreso.casoActual?.estado.casoId ?? null,
     alElegir: jugar,
+    alVerPasaporte: () => mostrarPasaporte(progreso, mostrarCasos),
     alVolver: () => mostrarTitulo(empezar),
   });
 }
@@ -228,16 +226,30 @@ const mundo: Mundo = {
   },
   nivel: () => progreso.dificultad ?? 'detective',
   alResolver(id, estrellas) {
-    const antes = progreso.casosResueltos.length;
     if (!progreso.casosResueltos.includes(id)) progreso.casosResueltos.push(id);
     progreso.estrellas[id] = Math.max(progreso.estrellas[id] ?? 0, estrellas);
-    guardarProgreso(progreso);
-    return { antes, despues: progreso.casosResueltos.length };
+    progreso.casoActual = null;
+    guardar();
+    return { antes: puntosAlEmpezar, despues: progreso.puntosMaximos };
+  },
+  agenda: () => progreso.agenda,
+  sellar(id) {
+    if (!progreso.sellos.includes(id)) progreso.sellos.push(id);
+    guardar();
+  },
+  guardarCaso(avance) {
+    progreso.casoActual = avance;
+    guardar();
+  },
+  alElegirOtro() {
+    cerrarPartida();
+    mostrarCasos();
   },
   vocabulario: () => progreso.palabras,
   alResponderPalabra(id, alPrimerIntento) {
+    progreso.agenda = registrarTurno(progreso.agenda, id, Boolean(progreso.palabras[id]));
     progreso.palabras = registrarRespuesta(progreso.palabras, id, alPrimerIntento);
-    guardarProgreso(progreso);
+    guardar();
   },
   alSalir: salirAlTitulo,
   teletransportar: (destino, adentro, mirarHacia) => {
@@ -260,7 +272,7 @@ const mundo: Mundo = {
   },
 };
 
-function salirAlTitulo(): void {
+function cerrarPartida(): void {
   partida?.terminar();
   partida = null;
   if (controlador.auto) mundo.bajarAuto();
@@ -268,6 +280,10 @@ function salirAlTitulo(): void {
   bloqueado = false;
   document.body.classList.remove('jugando', 'bloqueado');
   entrada.activar(false);
+}
+
+function salirAlTitulo(): void {
+  cerrarPartida();
   mostrarTitulo(empezar);
 }
 
@@ -288,7 +304,9 @@ function jugar(caso: Caso): void {
   document.body.classList.add('jugando');
   faltaExplicarControles = !explicoControles;
   // La partida abre su diálogo de inicio; al cerrarlo, Carmen puede moverse.
-  partida = iniciarPartida(caso, mundo);
+  puntosAlEmpezar = progreso.puntosMaximos;
+  const avance = progreso.casoActual;
+  partida = iniciarPartida(caso, mundo, avance?.estado.casoId === caso.id ? avance : null);
 }
 
 function pausar(): void {

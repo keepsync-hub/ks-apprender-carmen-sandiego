@@ -63,6 +63,8 @@ export interface Ciudad {
   aeropuerto: Aeropuerto;
   /** Lugares en la vereda para testigos que esperan en la calle. */
   lugaresCalle: THREE.Vector3[];
+  /** En medio de las calles, para las palabras que se encuentran al pasar. */
+  lugaresFichas: THREE.Vector3[];
   /** Punto de partida de Carmen: en la calle, junto a un auto. */
   inicio: THREE.Vector3;
   animar(tiempo: number): void;
@@ -345,6 +347,12 @@ export function crearCiudad(tema: TemaCiudad = TEMA_ENTRENAMIENTO, semilla = 198
       new THREE.Vector3(14, 0, -3.4),
       new THREE.Vector3(-3.4, 0, -18),
       new THREE.Vector3(20, 0, 27.4),
+    ],
+    lugaresFichas: [
+      new THREE.Vector3(0, 0, 32),
+      new THREE.Vector3(9, 0, 0),
+      new THREE.Vector3(0, 0, -24),
+      new THREE.Vector3(12, 0, 24),
     ],
     inicio,
     animar(tiempo) {

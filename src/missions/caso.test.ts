@@ -5,7 +5,9 @@ import { CIUDADES } from '../data/ciudades';
 import type { Caso } from '../data/tipos';
 import { OPERATIVOS } from '../data/operativos';
 import type { Seleccion } from './caso';
-import { EstadoCaso, rango } from './caso';
+import { EstadoCaso } from './caso';
+import { PALABRAS } from '../data/palabras';
+import { calcularPuntos, rango, RANGOS, siguienteRango } from './rango';
 
 const fijo = () => 0; // barajado predecible
 
@@ -121,11 +123,46 @@ describe('Crime Net del caso de Río', () => {
 });
 
 describe('rango', () => {
-  it('sube con los casos resueltos', () => {
+  it('sube con los puntos y avisa cuánto falta', () => {
     expect(rango(0)).toBe('Novata');
-    expect(rango(1)).toBe('Exploradora');
-    expect(rango(3)).toBe('Investigadora');
-    expect(rango(100)).toBe('Detective estrella');
+    expect(rango(40)).toBe('Exploradora');
+    expect(rango(9999)).toBe('Detective estrella');
+    expect(siguienteRango(20)).toEqual({ nombre: 'Exploradora', faltan: 20, avance: 0.5 });
+    expect(siguienteRango(9999)).toBeNull();
+  });
+
+  it('el rango más alto se alcanza con el contenido que existe', () => {
+    const maximo = calcularPuntos({
+      estrellas: Object.fromEntries(CASOS.map((c) => [c.id, 3])),
+      palabras: Object.fromEntries(PALABRAS.map((p) => [p.id, 3])),
+      sellos: Object.keys(CIUDADES) as (keyof typeof CIUDADES)[],
+    });
+    expect(maximo).toBeGreaterThanOrEqual(RANGOS.at(-1)!.puntos);
+  });
+});
+
+describe('continuar un caso', () => {
+  it('guardar y retomar (pasando por JSON) conserva todo', () => {
+    const e = new EstadoCaso(CASO_GATO_DE_LA_SUERTE, 'detective', fijo);
+    e.hablarCon(0);
+    e.elegirDestino('lima');
+    e.elegirDestino('ciudad-de-mexico');
+    e.hablarCon(1);
+    const copia = EstadoCaso.retomar(CASO_GATO_DE_LA_SUERTE, JSON.parse(JSON.stringify(e.guardar())));
+    expect(copia.guardar()).toEqual(e.guardar());
+    expect(copia.ciudadActual).toBe('ciudad-de-mexico');
+    expect(copia.yaHablo(1)).toBe(true);
+    expect(copia.estrellas()).toBe(2);
+  });
+});
+
+describe('postales y atlas', () => {
+  it.each(Object.values(CIUDADES).map((c) => [c.id, c] as const))('%s: la postal no nombra el lugar', (_, c) => {
+    for (const texto of [c.postal.texto, c.postal.aprendiz]) {
+      expect(texto).not.toContain(c.nombre);
+      expect(texto).not.toContain(c.pais);
+    }
+    expect(c.atlas.length).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -148,10 +185,10 @@ describe('datos de los casos', () => {
     }
   });
 
-  it('la postal de una casa muestra el destino correcto y se anota una sola vez', () => {
+  it('la postal de una casa describe el destino y se anota una sola vez', () => {
     const e = new EstadoCaso(CASO_GATO_DE_LA_SUERTE, 'detective', fijo);
     const postal = e.pistaExtra()!;
-    expect(postal.imagen).toBe(`bandera:${e.destinoCorrecto()}`);
+    expect(postal.texto).toContain(CIUDADES[e.destinoCorrecto()].postal.texto);
     e.anotar(postal);
     e.anotar(postal);
     expect(e.pistas).toHaveLength(1);

@@ -1,4 +1,5 @@
 import type { Dificultad } from '../core/guardado';
+import { CIUDADES } from '../data/ciudades';
 import { OPERATIVOS } from '../data/operativos';
 import type { Caso, Categoria, IdCiudad, Operativo, Pista, Rasgo, Testigo } from '../data/tipos';
 
@@ -7,13 +8,17 @@ import type { Caso, Categoria, IdCiudad, Operativo, Pista, Rasgo, Testigo } from
 export type Seleccion = Partial<Record<Categoria, string>>;
 export type ResultadoCrimeNet = 'identificado' | 'equivocado' | 'varios' | 'ninguno';
 
-export const RANGOS = ['Novata', 'Exploradora', 'Investigadora', 'Agente especial', 'Detective estrella'];
-const CASOS_POR_RANGO = [0, 1, 2, 4, 6];
-
-export function rango(casosResueltos: number): string {
-  let i = 0;
-  while (i + 1 < CASOS_POR_RANGO.length && casosResueltos >= CASOS_POR_RANGO[i + 1]) i++;
-  return RANGOS[i];
+/** Lo necesario para retomar un caso a medias. Son datos simples (JSON). */
+export interface CasoGuardado {
+  casoId: string;
+  nivel: Dificultad;
+  indiceParada: number;
+  errores: number;
+  identificado: boolean;
+  pistas: Pista[];
+  pistasAqui: Pista[];
+  ciudadesVisitadas: IdCiudad[];
+  escuchados: number[];
 }
 
 function barajar<T>(lista: T[], azar: () => number): T[] {
@@ -73,17 +78,13 @@ export class EstadoCaso {
   }
 
   /**
-   * Pista extra encontrada dentro de una casa: una postal con el dibujo del lugar
-   * a donde fue el ladrón. Se anota en la libreta, pero no cuenta para viajar.
+   * Pista extra encontrada dentro de una casa: una postal que describe el lugar a
+   * donde fue el ladrón, sin nombrarlo. Se anota, pero no cuenta para viajar.
    */
   pistaExtra(): Pista | null {
     if (this.enFinal) return null;
-    const destino = this.destinoCorrecto();
-    return {
-      texto: 'Encontraste una postal que dejó el ladrón. ¡Tiene un dibujo del lugar a donde viajó!',
-      aprendiz: '¡Una postal del ladrón!',
-      imagen: `bandera:${destino}`,
-    };
+    const { texto, aprendiz } = CIUDADES[this.destinoCorrecto()].postal;
+    return { texto: `Una postal del ladrón dice: «${texto}»`, aprendiz: `Una postal: «${aprendiz}»`, imagen: '💌' };
   }
 
   anotar(pista: Pista): void {
@@ -129,6 +130,32 @@ export class EstadoCaso {
     this.pistasAqui = [];
     this.ciudadesVisitadas.push(destino);
     return true;
+  }
+
+  guardar(): CasoGuardado {
+    return {
+      casoId: this.caso.id,
+      nivel: this.nivel,
+      indiceParada: this.indiceParada,
+      errores: this.errores,
+      identificado: this.identificado,
+      pistas: [...this.pistas],
+      pistasAqui: [...this.pistasAqui],
+      ciudadesVisitadas: [...this.ciudadesVisitadas],
+      escuchados: [...this.escuchados],
+    };
+  }
+
+  static retomar(caso: Caso, g: CasoGuardado, azar?: () => number): EstadoCaso {
+    const e = new EstadoCaso(caso, g.nivel, azar);
+    e.indiceParada = Math.min(g.indiceParada, caso.paradas.length);
+    e.errores = g.errores;
+    e.identificado = g.identificado;
+    e.pistas.push(...g.pistas);
+    e.pistasAqui = [...g.pistasAqui];
+    e.ciudadesVisitadas.splice(0, 1, ...g.ciudadesVisitadas);
+    e.escuchados = new Set(g.escuchados);
+    return e;
   }
 
   rasgosConocidos(): Rasgo[] {

@@ -52,6 +52,7 @@ describe.each([...ciudadesDeCasos])('%s', (id) => {
   it('el inicio, las puertas y el avión están en lugares libres', () => {
     expect(hayChoque(ciudad.inicio, ciudad.solidos)).toBe(false);
     expect(hayChoque(ciudad.aeropuerto.abordar, ciudad.solidos)).toBe(false);
+    for (const f of ciudad.lugaresFichas) expect(hayChoque(f, ciudad.solidos)).toBe(false);
     expect(ciudad.puertas.length).toBeGreaterThanOrEqual(4);
     for (const p of ciudad.puertas) {
       expect(hayChoque(p.afuera, ciudad.solidos)).toBe(false);

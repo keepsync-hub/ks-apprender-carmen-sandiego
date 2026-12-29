@@ -13,7 +13,7 @@ hacker, planeador y más.
   celular) te subes, manejas con las flechas y vuelves a apretar **E** para bajarte.
 - **Casas y locales**: casas, cafés, museos, tiendas y bibliotecas con puerta. Adentro
   puede haber un testigo (el «!» sobre la puerta lo avisa) y una **lupa dorada** con una
-  pista extra (una postal del ladrón) o un dato curioso de la ciudad.
+  pista extra (una postal del ladrón que describe a dónde fue) o un dato curioso de la ciudad.
 - **Aeropuerto**: al final de la calle del medio está el avión de Zack. Con todas las
   pistas, una luz amarilla lo marca; sube con **E**, elige tu vuelo en el tablero de
   **Salidas** y vuela al país que quieras. Si el ladrón no fue allá, la gente te lo dirá
@@ -22,12 +22,33 @@ hacker, planeador y más.
 ## Aprende inglés jugando
 
 Con la misma dinámica de [Aprender Jugando 3D](https://github.com/keepsync-hub/ks-apprender-3d),
-cada vez que **pides una pista a un testigo** y cada vez que **atrapas al ladrón** (el tesoro
-está en un cofre cuya clave es una palabra) aprendes una **palabra en inglés**: te dicen la
-palabra y una pista que no da la respuesta, y tú deduces qué significa. Si te equivocas, esa
-opción se apaga y vuelves a intentarlo. Aprendiz elige entre 2 opciones con dibujo; Detective
-entre 4, solo con texto. Las palabras están en `src/data/palabras.ts`; primero se enseñan las
-nuevas y, cuando ya sabes todas, se repasan las de menor dominio (⭐ a ⭐⭐⭐).
+cada testigo te pide una **palabra en inglés** antes de darte su pista, y el tesoro está en un
+cofre cuya clave es una palabra que ya salió en el caso.
+
+- **Palabras en la calle**: carteles con dibujo que se escuchan al pasar. Son opcionales; si
+  los recoges, los testigos preguntan primero por esas palabras.
+- **Repaso espaciado**: cada palabra vuelve después de 2, 5 y 12 preguntas, según su dominio
+  (★ a ★★★), alternando con palabras nuevas.
+- **Preguntas que cambian**: primero con pista; después sin pista; y en Detective, con más
+  dominio, del español al inglés. Aprendiz elige entre 3 opciones con dibujo; Detective entre 4.
+- **El error enseña**: te dice qué significa la opción que elegiste, muestra la pista y sigues.
+
+## Aprende geografía investigando
+
+- **Atlas de viaje** (en la libreta y, en Detective, también en el tablero de vuelos): banderas,
+  comidas y lugares para resolver las pistas. En Detective el tablero ya no muestra banderas.
+- Las **postales** de las casas describen el destino sin nombrarlo.
+- En un destino equivocado, los vecinos cuentan qué hay en esa ciudad.
+
+## Progreso
+
+- **Objetivo con flecha**: siempre se ve qué hacer, hacia dónde y a cuántos metros.
+- **Pasaporte**: sellos de las ciudades visitadas y palabras aprendidas; se tocan para oírlas.
+- **Rango** (`src/missions/rango.ts`): sube con las mejores estrellas, el dominio de las palabras
+  y los sellos. Repetir algo ya logrado no suma y el rango nunca baja. No hay rachas diarias,
+  relojes ni premios al azar, a propósito.
+- **Continuar**: el caso se guarda solo en el navegador y se retoma después. Se guarda uno a la
+  vez: empezar otro caso reemplaza el que estaba a medias.
 
 ## Estilo visual
 

@@ -19,6 +19,7 @@ export interface OpcionesVuelos {
   pistas: string[];
   alElegir: (destino: IdCiudad) => void;
   alCancelar: () => void;
+  alAbrirAtlas: () => void;
 }
 
 export function mostrarVuelos(opciones: OpcionesVuelos): void {
@@ -48,11 +49,16 @@ export function mostrarVuelos(opciones: OpcionesVuelos): void {
     });
     tarjeta.classList.add('tarjeta-destino', 'tarjeta-vuelo');
     tarjeta.replaceChildren();
-    const bandera = elemento('span', 'tarjeta-bandera');
-    bandera.innerHTML = banderaSvg(id);
+    // En Detective el tablero solo dice el nombre: la bandera se investiga en el Atlas.
+    if (opciones.aprendiz || descartado) {
+      const bandera = elemento('span', 'tarjeta-bandera');
+      bandera.innerHTML = banderaSvg(id);
+      tarjeta.append(bandera, elemento('span', 'tarjeta-icono', c.icono));
+    } else {
+      tarjeta.append(elemento('span', 'tarjeta-icono', '🛫'));
+    }
+    tarjeta.dataset.ciudad = id;
     tarjeta.append(
-      bandera,
-      elemento('span', 'tarjeta-icono', c.icono),
       elemento('span', 'tarjeta-nombre', opciones.aprendiz ? c.pais : `${c.nombre}, ${c.pais}`),
       elemento('span', 'tarjeta-vuelo-numero', descartado ? 'Ya fuiste: no estaba' : `Vuelo CS-${101 + i * 7} · Puerta ${i + 1}`),
     );
@@ -65,6 +71,11 @@ export function mostrarVuelos(opciones: OpcionesVuelos): void {
   ventana.append(lista);
 
   const botones = elemento('div', 'botones');
+  if (!opciones.aprendiz) {
+    const atlas = boton('🌎 Ver el Atlas', opciones.alAbrirAtlas);
+    atlas.classList.add('boton-atlas');
+    botones.append(atlas);
+  }
   botones.append(boton('Seguir buscando pistas', () => {
     limpiar();
     opciones.alCancelar();
@@ -74,6 +85,6 @@ export function mostrarVuelos(opciones: OpcionesVuelos): void {
   hablar(
     opciones.aprendiz
       ? '¿A qué país vamos? Mira tus pistas.'
-      : '¿A qué país viajó el ladrón? Compara tus pistas con los destinos y elige un vuelo.',
+      : '¿A qué país viajó el ladrón? Investiga tus pistas en el Atlas y elige un vuelo.',
   );
 }

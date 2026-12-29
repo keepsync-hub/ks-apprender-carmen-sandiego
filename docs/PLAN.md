@@ -140,8 +140,12 @@ docs/              PLAN.md, INVESTIGACION.md
 8. **Ciudad abierta** ✅: calles caminables con autos para manejar, casas y locales con
    interiores (testigos adentro y lupas con pistas extra), aeropuerto con avión y tablero
    de salidas; se puede volar a destinos equivocados y volver.
-9. **Pulido**: audio, guardado, Álbum de Ciudades, aviso de fan.
-10. **v2 / v3**.
+9. **Aprender jugando** ✅: repaso espaciado con tres tipos de pregunta, palabras en las calles,
+   Atlas, postales sin la respuesta, pasaporte (reemplaza al Álbum de Ciudades), rango por
+   aprendizaje, objetivo con flecha y caso que se puede continuar.
+   - Se descartan rachas diarias, relojes y premios al azar: presionan y no enseñan.
+10. **Pulido**: audio, guardado de varios casos a medias.
+11. **v2 / v3**.
 
 ## 9. Verificación
 

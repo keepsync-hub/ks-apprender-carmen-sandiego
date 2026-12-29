@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Entrada } from '../core/entrada';
 import type { Gancho } from '../gadgets/gancho';
 import type { Auto } from '../world/auto';
-import { hayChoque, moverConColisiones } from '../world/fisica';
+import { hayChoque, moverConColisiones, tramoLibre } from '../world/fisica';
 import type { Carmen } from './carmen';
 
 // Controlador en tercera persona al estilo Roblox: la cámara sigue a Carmen desde
@@ -59,6 +59,7 @@ export function crearControlador(
   let adentro = false;
   let auto: Auto | null = null;
   const focoCamara = new THREE.Vector3();
+  const cabeza = new THREE.Vector3();
 
   const adelante = new THREE.Vector3();
   const derecha = new THREE.Vector3();
@@ -74,6 +75,13 @@ export function crearControlador(
       focoCamara.y + altura,
       focoCamara.z - adelante.z * distancia,
     );
+    if (!adentro) {
+      // Si hay un edificio entremedio, la cámara se acerca. Autos y postes no cuentan.
+      cabeza.set(focoCamara.x, focoCamara.y + 3.2, focoCamara.z);
+      const muros = solidos.filter((c) => c.max.y - c.min.y > 2.5 && c.max.x - c.min.x > 1);
+      const libre = tramoLibre(cabeza, camara.position, muros);
+      if (libre < 1) camara.position.lerpVectors(cabeza, camara.position, Math.max(0.15, libre - 0.06));
+    }
     camara.lookAt(focoCamara.x, focoCamara.y + 2.5, focoCamara.z);
   }
 

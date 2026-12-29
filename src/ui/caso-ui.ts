@@ -4,6 +4,9 @@ import { CIUDADES } from '../data/ciudades';
 import { PALABRAS, PALABRAS_POR_ID } from '../data/palabras';
 import type { Caso, Pista } from '../data/tipos';
 import type { EstadoCaso } from '../missions/caso';
+import { rango } from '../missions/rango';
+import { barraRango } from './pasaporte';
+import { mostrarAtlas } from './atlas';
 import { banderaSvg, imagenPista } from './banderas';
 import { boton, elemento, limpiar, textoSegunNivel } from './pantallas';
 
@@ -24,7 +27,10 @@ export function mostrarLibreta(estado: EstadoCaso, alCerrar: () => void): void {
     lista.append(fila);
   }
   const botones = elemento('div', 'botones');
+  const atlas = boton('🌎 Atlas', () => mostrarAtlas(() => mostrarLibreta(estado, alCerrar)));
+  atlas.classList.add('boton-atlas');
   botones.append(
+    atlas,
     boton('Cerrar', () => {
       limpiar();
       alCerrar();
@@ -40,22 +46,25 @@ export function textoPista(pista: Pista, estado: EstadoCaso): string {
 
 export interface OpcionesResultado {
   estado: EstadoCaso;
-  rango: string;
+  /** Puntos después de resolver el caso. */
+  puntos: number;
   subioDeRango: boolean;
   /** Ids de las palabras en inglés que salieron en el caso. */
   palabras: string[];
-  alTitulo: () => void;
+  alElegirOtro: () => void;
 }
 
 /** Pantalla final: estrellas, rango y lo aprendido en cada ciudad. */
-export function mostrarResultado({ estado, rango, subioDeRango, palabras, alTitulo }: OpcionesResultado): void {
+export function mostrarResultado({ estado, puntos, subioDeRango, palabras, alElegirOtro }: OpcionesResultado): void {
   limpiar();
   const estrellas = estado.estrellas();
+  const nombreRango = rango(puntos);
   const ventana = elemento('div', 'ventana resultado');
   ventana.append(
     elemento('p', 'subtitulo', '¡Caso resuelto!'),
     elemento('p', 'estrellas', '★'.repeat(estrellas) + '☆'.repeat(3 - estrellas)),
-    elemento('p', 'texto', subioDeRango ? `¡Subiste de rango! Ahora eres ${rango}.` : `Tu rango: ${rango}.`),
+    ...(subioDeRango ? [elemento('p', 'texto', `¡Subiste de rango! Ahora eres ${nombreRango}.`)] : []),
+    barraRango(puntos),
     elemento('p', 'etiqueta', 'Aprendiste:'),
   );
   const cartas = elemento('div', 'cartas-ciudad');
@@ -86,9 +95,9 @@ export function mostrarResultado({ estado, rango, subioDeRango, palabras, alTitu
   else ventana.append(cartas);
   const botones = elemento('div', 'botones');
   botones.append(
-    boton('Volver al título', () => {
+    boton('Elegir otro caso', () => {
       limpiar();
-      alTitulo();
+      alElegirOtro();
     }),
   );
   ventana.append(botones);
@@ -96,7 +105,7 @@ export function mostrarResultado({ estado, rango, subioDeRango, palabras, alTitu
   sonar('fanfarria');
   hablar(
     `¡Caso resuelto! Ganaste ${estrellas} ${estrellas === 1 ? 'estrella' : 'estrellas'}. ` +
-      (subioDeRango ? `¡Ahora eres ${rango}!` : ''),
+      (subioDeRango ? `¡Ahora eres ${nombreRango}!` : ''),
   );
 }
 
@@ -106,7 +115,11 @@ export interface OpcionesElegirCaso {
   estrellas: Record<string, number>;
   /** Cuántas palabras en inglés se han aprendido. */
   palabrasAprendidas: number;
+  puntos: number;
+  /** Id del caso que quedó a medias, si hay uno. */
+  aMedias: string | null;
   alElegir: (caso: Caso) => void;
+  alVerPasaporte: () => void;
   alVolver: () => void;
 }
 
@@ -114,12 +127,14 @@ export interface OpcionesElegirCaso {
  * Tarjetas grandes con el tesoro, la ciudad donde empieza y las estrellas ganadas.
  * No se muestra la ruta completa: sería darle las respuestas del mapa.
  */
-export function elegirCaso({ casos, estrellas, palabrasAprendidas, alElegir, alVolver }: OpcionesElegirCaso): void {
+export function elegirCaso(opciones: OpcionesElegirCaso): void {
+  const { casos, estrellas, palabrasAprendidas, puntos, aMedias, alElegir, alVerPasaporte, alVolver } = opciones;
   limpiar();
   const ventana = elemento('div', 'ventana elegir-caso');
   const pregunta = 'Elige un caso';
   ventana.append(
     elemento('p', 'subtitulo', pregunta),
+    barraRango(puntos),
     elemento('p', 'contador-palabras', `📖 ${palabrasAprendidas} de ${PALABRAS.length} palabras en inglés`),
   );
   const lista = elemento('div', 'lista-casos');
@@ -141,7 +156,7 @@ export function elegirCaso({ casos, estrellas, palabrasAprendidas, alElegir, alV
       elemento(
         'span',
         'estrellas-caso',
-        ganadas ? '★'.repeat(ganadas) + '☆'.repeat(3 - ganadas) : '¡Nuevo!',
+        caso.id === aMedias ? '▶ Continuar' : ganadas ? '★'.repeat(ganadas) + '☆'.repeat(3 - ganadas) : '¡Nuevo!',
       ),
     );
     tarjeta.addEventListener('pointerenter', () => hablar(caso.titulo));
@@ -149,6 +164,7 @@ export function elegirCaso({ casos, estrellas, palabrasAprendidas, alElegir, alV
   }
   const botones = elemento('div', 'botones');
   botones.append(
+    boton('🛂 Mi pasaporte', alVerPasaporte),
     boton('Volver', () => {
       limpiar();
       alVolver();

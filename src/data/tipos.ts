@@ -64,6 +64,10 @@ export interface Ciudad {
   /** Ícono grande que representa al país en las tarjetas del mapa. */
   icono: string;
   datoCurioso: string;
+  /** Pista de la postal: describe el lugar sin nombrar la ciudad ni el país. */
+  postal: { texto: string; aprendiz: string };
+  /** Palabras clave del Atlas: con ellas se resuelven las pistas. */
+  atlas: string[];
   tema: TemaCiudad;
 }
 

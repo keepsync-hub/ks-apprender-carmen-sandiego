@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CUERPO, moverConColisiones } from './fisica';
+import { CUERPO, moverConColisiones, tramoLibre } from './fisica';
 
 const suelo = new THREE.Box3(new THREE.Vector3(-50, -1, -50), new THREE.Vector3(50, 0, 50));
 const muro = new THREE.Box3(new THREE.Vector3(2, 0, -5), new THREE.Vector3(4, 10, 5));
@@ -44,5 +44,14 @@ describe('moverConColisiones', () => {
     const vel = new THREE.Vector3(0, 0, 3);
     moverConColisiones(pos, vel, 0.1, [suelo, muro]);
     expect(pos.z).toBeCloseTo(0.3);
+  });
+});
+
+describe('tramoLibre', () => {
+  const muro = new THREE.Box3(new THREE.Vector3(-5, 0, 4), new THREE.Vector3(5, 10, 6));
+  it('corta el camino donde empieza el muro y lo deja entero si no hay nada', () => {
+    const a = new THREE.Vector3(0, 3, 0);
+    expect(tramoLibre(a, new THREE.Vector3(0, 3, 10), [muro])).toBeCloseTo(0.4);
+    expect(tramoLibre(a, new THREE.Vector3(0, 3, -10), [muro])).toBe(1);
   });
 });

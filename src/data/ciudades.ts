@@ -9,6 +9,11 @@ export const CIUDADES: Record<IdCiudad, Ciudad> = {
     lon: -122.4,
     icono: '🌉',
     datoCurioso: 'El puente Golden Gate es de color naranja y mide casi 3 kilómetros.',
+    postal: {
+      texto: 'Los tranvías suben cerros muy empinados y hay un puente rojizo sobre la bahía.',
+      aprendiz: 'Un puente rojizo y tranvías.',
+    },
+    atlas: ['puente rojizo', 'tranvías', 'bahía'],
     tema: {
       cielo: 0xb9d4e8,
       edificios: [0xe8e2d0, 0x9fb7c9, 0xd98c6a, 0x7e9c8f, 0xc7b8e0, 0xf2d27a],
@@ -23,6 +28,11 @@ export const CIUDADES: Record<IdCiudad, Ciudad> = {
     lon: -99.1,
     icono: '🌮',
     datoCurioso: 'Ciudad de México se construyó sobre un lago, donde estaba la antigua Tenochtitlan.',
+    postal: {
+      texto: 'Subí una pirámide antigua y después comí maíz con picante.',
+      aprendiz: 'Pirámides y mucho maíz.',
+    },
+    atlas: ['tacos', 'pirámides', 'águila en la bandera'],
     tema: {
       cielo: 0x7cc6f2,
       edificios: [0xe85d75, 0xf2a541, 0x3bb2a6, 0xf7e07a, 0x8f5bd6, 0x5aa9e6],
@@ -37,6 +47,11 @@ export const CIUDADES: Record<IdCiudad, Ciudad> = {
     lon: -58.4,
     icono: '🧉',
     datoCurioso: 'El Obelisco de Buenos Aires mide casi 68 metros de alto.',
+    postal: {
+      texto: 'Aquí se baila tango y casi todos toman mate.',
+      aprendiz: 'Aquí se baila tango.',
+    },
+    atlas: ['tango', 'mate', 'Obelisco'],
     tema: {
       cielo: 0xff9e6b,
       edificios: [0xf2c14e, 0x5b8e7d, 0xf78154, 0x4d9de0, 0xe15554, 0x7768ae],
@@ -51,6 +66,11 @@ export const CIUDADES: Record<IdCiudad, Ciudad> = {
     lon: -77.0,
     icono: '🦙',
     datoCurioso: 'Lima es la capital de Perú y está junto al océano Pacífico.',
+    postal: {
+      texto: 'Vi llamas y alpacas, y almorcé ceviche frente al Pacífico.',
+      aprendiz: 'Llamas, alpacas y ceviche.',
+    },
+    atlas: ['llamas', 'alpacas', 'ceviche'],
     tema: {
       // Cielo gris claro: en Lima casi nunca llueve, pero suele estar nublado.
       cielo: 0xc9d3dc,
@@ -66,6 +86,11 @@ export const CIUDADES: Record<IdCiudad, Ciudad> = {
     lon: 139.7,
     icono: '🍣',
     datoCurioso: 'Tokio es una de las ciudades con más habitantes del mundo.',
+    postal: {
+      texto: 'Viajé en un tren bala y comí con palillos.',
+      aprendiz: 'Un tren bala y palillos.',
+    },
+    atlas: ['sushi', 'ramen', 'tren bala'],
     tema: {
       cielo: 0xf4c2d7,
       edificios: [0xd9d9d9, 0x6c7a89, 0xf2a7c3, 0x4d9de0, 0xffffff, 0x3a3a46],
@@ -80,6 +105,11 @@ export const CIUDADES: Record<IdCiudad, Ciudad> = {
     lon: -70.6,
     icono: '🏔️',
     datoCurioso: 'Santiago está rodeada por la cordillera de los Andes.',
+    postal: {
+      texto: 'Desde el metro se ven montañas altísimas llenas de nieve.',
+      aprendiz: 'Montañas altas con nieve.',
+    },
+    atlas: ['cordillera de los Andes', 'sopaipillas', 'metro'],
     tema: {
       cielo: 0x9ccbee,
       edificios: [0xd9d9d9, 0xc0504d, 0xf2d27a, 0x9fb7c9, 0xffffff, 0xd98c6a],
@@ -94,6 +124,11 @@ export const CIUDADES: Record<IdCiudad, Ciudad> = {
     lon: -43.2,
     icono: '🦜',
     datoCurioso: 'En Río de Janeiro está el Cristo Redentor, sobre el cerro Corcovado.',
+    postal: {
+      texto: 'Bailé samba y vi una estatua con los brazos abiertos.',
+      aprendiz: 'Samba y una estatua gigante.',
+    },
+    atlas: ['samba', 'carnaval', 'Cristo Redentor'],
     tema: {
       cielo: 0x6ec6ff,
       edificios: [0x3bb273, 0xf2c14e, 0x2a9df4, 0xffffff, 0xf78154, 0x7ed6a5],
@@ -108,6 +143,11 @@ export const CIUDADES: Record<IdCiudad, Ciudad> = {
     lon: -78.5,
     icono: '🐢',
     datoCurioso: 'Quito está muy cerca de la línea del ecuador, que divide la Tierra en dos mitades.',
+    postal: {
+      texto: 'Puse un pie en cada mitad del planeta, cerca de volcanes nevados.',
+      aprendiz: 'La mitad del mundo y volcanes.',
+    },
+    atlas: ['mitad del mundo', 'volcanes', 'tortugas de Galápagos'],
     tema: {
       cielo: 0x8fd3ff,
       edificios: [0xffffff, 0x5aa9e6, 0xf2d27a, 0xd98c6a, 0x9fb7c9, 0x3bb2a6],
@@ -122,6 +162,11 @@ export const CIUDADES: Record<IdCiudad, Ciudad> = {
     lon: -109.4,
     icono: '🗿',
     datoCurioso: 'En Rapa Nui, la Isla de Pascua, hay casi mil estatuas moái talladas en piedra volcánica.',
+    postal: {
+      texto: 'Es una isla muy lejana, con estatuas gigantes que miran en silencio.',
+      aprendiz: 'Una isla con estatuas gigantes.',
+    },
+    atlas: ['isla en el Pacífico', 'moáis', 'estatuas de piedra'],
     tema: {
       cielo: 0x7fd8ff,
       edificios: [0xffffff, 0xf2d27a, 0xd98c6a, 0x7ed6a5, 0x5aa9e6],
